@@ -54,7 +54,7 @@ const config: Record<
   },
   segment: {
     title: "Segmentation",
-    intro: "Draw closely around one object (a building, plane, field…), then run segmentation to trace its outline.",
+    intro: "Draw closely around the objects (buildings, planes, fields…), then run segmentation to trace their outlines.",
     mark: "Mark area",
     remark: "Redraw area",
     markingHint: "Click around the object, keeping close to its edges. Right-click to finish.",
