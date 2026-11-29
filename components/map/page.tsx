@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef } from "react";
-import { Map, NavigationControl, setWorkerUrl } from "maplibre-gl";
+import { Map, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
   TerraDraw,
@@ -12,10 +12,13 @@ import {
 } from "terra-draw";
 import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
 import { MAPTILER_KEY, satelliteStyle } from "@/lib/maptiler";
-import { isMultiVertexTool, MIN_POINTS, placedVertices } from "./drawing";
+import { AREA_OUTLINE_COLOR } from "./areaOutline";
+import { AREA_MODE, isMultiVertexTool, MIN_POINTS, placedVertices } from "./drawing";
 
-/** Colour for AI analysis inputs, so they stand apart from drawn shapes. */
-const AI_COLOR = "#9333ea";
+/** Area of interest: amber (the UI accent), white handles. Its dashed
+ *  outline is a separate MapLibre layer (see areaOutline.ts). */
+const AREA_COLOR = AREA_OUTLINE_COLOR;
+const HANDLE_COLOR = "#ffffff";
 
 // Configure worker before creating any map
 setWorkerUrl(
@@ -72,9 +75,6 @@ export default function MapView({ onReady }: MapViewProps) {
       attributionControl: false,
     });
 
-    // Top-right is used by the drawing hint.
-    map.addControl(new NavigationControl(), "bottom-right");
-
     let draw: TerraDraw | null = null;
 
     map.on("load", () => {
@@ -87,33 +87,26 @@ export default function MapView({ onReady }: MapViewProps) {
         keyEvents,
       });
 
-      // AI analysis inputs: same interactions as point / polygon, but under
-      // their own mode names so features are tagged (properties.mode) and
-      // styled separately.
-      const aiAreaOptions = {
+      // Area of interest for the AI analyses: a polygon under its own mode
+      // name so it's tagged (properties.mode) and styled separately.
+      const areaMode = new TerraDrawPolygonMode({
+        modeName: AREA_MODE,
         pointerEvents: leftClickOnly,
         keyEvents,
         styles: {
-          fillColor: AI_COLOR,
-          fillOpacity: 0.1,
-          outlineColor: AI_COLOR,
-          outlineWidth: 2,
+          fillColor: AREA_COLOR,
+          fillOpacity: 0.14,
+          outlineColor: AREA_COLOR,
+          outlineOpacity: 0,
+          closingPointColor: HANDLE_COLOR,
+          closingPointOutlineColor: AREA_COLOR,
         },
-      } as const;
-      const segmentMode = new TerraDrawPolygonMode({
-        modeName: "segment",
-        ...aiAreaOptions,
-      });
-      const detectMode = new TerraDrawPolygonMode({
-        modeName: "detect",
-        ...aiAreaOptions,
       });
 
       const finishable = {
         linestring: lineMode,
         polygon: polygonMode,
-        segment: segmentMode,
-        detect: detectMode,
+        area: areaMode,
       };
 
       draw = new TerraDraw({
@@ -122,15 +115,24 @@ export default function MapView({ onReady }: MapViewProps) {
           new TerraDrawPointMode({ pointerEvents: leftClickOnly }),
           lineMode,
           polygonMode,
-          segmentMode,
-          detectMode,
+          areaMode,
           new TerraDrawSelectMode({
             flags: {
               point: { feature: { draggable: true } },
               linestring: editable,
               polygon: editable,
-              segment: editable,
-              detect: editable,
+              [AREA_MODE]: editable,
+            },
+            styles: {
+              selectedPolygonColor: AREA_COLOR,
+              selectedPolygonFillOpacity: 0.2,
+              selectedPolygonOutlineColor: AREA_COLOR,
+              selectedPolygonOutlineOpacity: 0,
+              selectionPointColor: HANDLE_COLOR,
+              selectionPointOutlineColor: AREA_COLOR,
+              selectionPointOutlineWidth: 2,
+              midPointColor: AREA_COLOR,
+              midPointOutlineColor: HANDLE_COLOR,
             },
           }),
         ],
@@ -166,14 +168,12 @@ export default function MapView({ onReady }: MapViewProps) {
 
   if (!MAPTILER_KEY) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-zinc-100 p-6 text-center text-sm text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
+      <div className="flex h-full w-full items-center justify-center bg-[var(--background)] p-6 text-center text-sm text-[var(--ui-muted)]">
         <p>
           MapTiler API key missing. Add{" "}
-          <code className="rounded bg-zinc-200 px-1 dark:bg-zinc-800">
-            NEXT_PUBLIC_MAPTILER_KEY
-          </code>{" "}
-          to <code className="rounded bg-zinc-200 px-1 dark:bg-zinc-800">.env.local</code>{" "}
-          and restart the dev server.
+          <code className="font-mono text-[var(--ui-amber)]">NEXT_PUBLIC_MAPTILER_KEY</code>{" "}
+          to <code className="font-mono text-[var(--ui-amber)]">.env.local</code> and
+          restart the dev server.
         </p>
       </div>
     );

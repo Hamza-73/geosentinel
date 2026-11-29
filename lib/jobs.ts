@@ -1,12 +1,7 @@
 import type { Polygon } from "geojson";
 import { polygonArea } from "@/components/map/drawing";
 import { JOB_KINDS, type JobKind } from "@/db/schema";
-
-/** Max area per job kind, in m². Keeps MapTiler + GPU usage bounded. */
-export const MAX_AREA_M2: Record<JobKind, number> = {
-  detect: 1_000_000, // 1 km²
-  segment: 50_000, // 0.05 km²
-};
+import { MAX_AREA_M2 } from "@/lib/limits";
 
 const MAX_VERTICES = 500;
 

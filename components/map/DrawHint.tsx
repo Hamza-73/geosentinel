@@ -5,7 +5,7 @@ import type { Map, MapMouseEvent } from "maplibre-gl";
 import type { TerraDraw } from "terra-draw";
 import {
   type DrawTool,
-  isAnalysisTool,
+  AREA_MODE,
   isMultiVertexTool,
   MIN_POINTS,
   placedVertices,
@@ -30,13 +30,9 @@ const hints: Record<Exclude<DrawTool, "select">, { title: string; body: string }
     title: "Draw polygon",
     body: `Draw at least ${MIN_POINTS.polygon} points to add a polygon.`,
   },
-  segment: {
-    title: "Segmentation",
-    body: `Draw closely around the objects to outline them, at least ${MIN_POINTS.segment} points.`,
-  },
-  detect: {
-    title: "Object detection",
-    body: `Draw the area to scan, at least ${MIN_POINTS.detect} points.`,
+  area: {
+    title: "Area of interest",
+    body: `Draw the area to analyse, at least ${MIN_POINTS.area} points.`,
   },
 };
 
@@ -70,7 +66,7 @@ export default function DrawHint({ map, draw, tool }: DrawHintProps) {
   const multiVertex = isMultiVertexTool(tool);
   const min = multiVertex ? MIN_POINTS[tool] : 0;
   const ready = placed >= min;
-  const ai = isAnalysisTool(tool);
+  const ai = tool === AREA_MODE;
 
   return (
     <div

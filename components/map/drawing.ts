@@ -3,26 +3,19 @@ import type { FeatureCollection, Point, Polygon } from "geojson";
 
 /**
  * "select" is the idle mode: clicking a feature selects it for editing.
- * "segment" / "detect" capture input for the AI analysis tools.
+ * "area" draws the area of interest that the AI analyses run on.
  */
-export type DrawTool =
-  | "select"
-  | "point"
-  | "linestring"
-  | "polygon"
-  | "segment"
-  | "detect";
+export type DrawTool = "select" | "point" | "linestring" | "polygon" | "area";
 
 export type AnalysisKind = "segment" | "detect";
 
-export const isAnalysisTool = (tool: string): tool is AnalysisKind =>
-  tool === "segment" || tool === "detect";
+export const AREA_MODE = "area";
 
-/** The point / area currently marked on the map for an analysis tool. */
+/** The area of interest currently drawn on the map. */
 export type AnalysisInput = {
   /** Terra Draw feature id. */
   featureId: string | number;
-  geometry: Point | Polygon;
+  geometry: Polygon;
 };
 
 /**
@@ -100,6 +93,30 @@ export function formatLngLat([lng, lat]: number[]) {
   return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
 }
 
+/** Area as one short, readable value (m² when small, km² when large). */
+export function formatAreaShort(m2: number) {
+  return m2 < 100_000
+    ? `${nf(0).format(m2)} m²`
+    : `${nf(m2 < 10_000_000 ? 3 : 1).format(m2 / 1_000_000)} km²`;
+}
+
+/** Rough centre of a polygon (mean of its outer ring), as [lng, lat]. */
+export function polygonCenter(polygon: Polygon): [number, number] {
+  const ring = polygon.coordinates[0].slice(0, -1);
+  const sum = ring.reduce((a, [x, y]) => [a[0] + x, a[1] + y], [0, 0]);
+  return [sum[0] / ring.length, sum[1] / ring.length];
+}
+
+/** [[west, south], [east, north]] of a polygon. */
+export function polygonBounds(polygon: Polygon): [[number, number], [number, number]] {
+  const xs = polygon.coordinates[0].map((c) => c[0]);
+  const ys = polygon.coordinates[0].map((c) => c[1]);
+  return [
+    [Math.min(...xs), Math.min(...ys)],
+    [Math.max(...xs), Math.max(...ys)],
+  ];
+}
+
 export type FeatureCounts = {
   point: number;
   linestring: number;
@@ -112,8 +129,7 @@ export const emptyCounts: FeatureCounts = { point: 0, linestring: 0, polygon: 0 
 export const MIN_POINTS = {
   linestring: 2,
   polygon: 3,
-  segment: 3,
-  detect: 3,
+  area: 3,
 } as const;
 
 export type MultiVertexTool = keyof typeof MIN_POINTS;
@@ -136,8 +152,8 @@ export function countFeatures(draw: TerraDraw): FeatureCounts {
   const counts = { ...emptyCounts };
   for (const f of draw.getSnapshot()) {
     if (guidanceProps.some((p) => f.properties[p])) continue;
-    // AI inputs are listed separately, not as drawn features.
-    if (isAnalysisTool(String(f.properties.mode))) continue;
+    // The area of interest is shown separately, not as a drawn feature.
+    if (f.properties.mode === AREA_MODE) continue;
     if (f.geometry.type === "Point") counts.point++;
     else if (f.geometry.type === "LineString") counts.linestring++;
     else if (f.geometry.type === "Polygon") counts.polygon++;

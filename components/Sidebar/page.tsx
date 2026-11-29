@@ -1,240 +1,390 @@
 "use client";
 
-import type {
-  AnalysisInput,
-  AnalysisJob,
-  AnalysisKind,
-  DrawTool,
-  FeatureCounts,
+import { useEffect, useRef, useState } from "react";
+import {
+  type AnalysisInput,
+  type AnalysisJob,
+  type AnalysisKind,
+  formatAreaShort,
+  isActiveStatus,
+  polygonArea,
+  polygonCenter,
 } from "@/components/map/drawing";
 import type { ExportFormat } from "@/lib/exports";
-import AnalysisPanel from "./AnalysisPanel";
+import { MAX_AREA_M2 } from "@/lib/limits";
+import JobRow from "./JobCard";
 
-export type SidebarView = "home" | AnalysisKind;
+/** Width of the right column (panel + margins), for map padding. */
+export const SIDEBAR_WIDTH = 376;
 
 type SidebarProps = {
-  view: SidebarView;
-  tool: DrawTool;
-  counts: FeatureCounts;
-  inputs: Partial<Record<AnalysisKind, AnalysisInput>>;
+  area: AnalysisInput | null;
+  /** True while the area is being drawn on the map. */
+  drawing: boolean;
   jobs: AnalysisJob[];
   disabled: boolean;
-  onViewChange: (view: SidebarView) => void;
-  onToolChange: (tool: DrawTool) => void;
-  onRemoveInput: (kind: AnalysisKind) => void;
+  onDrawArea: () => void;
+  onCancelDraw: () => void;
+  onClearArea: () => void;
+  onFocusArea: () => void;
   onStart: (kind: AnalysisKind) => void;
+  onFocusJob: (id: string) => void;
   onCancelJob: (id: string) => void;
   onDownloadJob: (id: string, format: ExportFormat) => void;
   onRemoveJob: (id: string) => void;
-  onClear: () => void;
 };
 
-type ToolButton = {
-  tool: Exclude<DrawTool, "select">;
-  label: string;
-  description?: string;
-  icon: React.ReactNode;
-};
-
-// Unused while the Draw section is commented out below.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const drawTools: ToolButton[] = [
-  {
-    tool: "point",
-    label: "Point",
-    icon: <circle cx="12" cy="12" r="4" fill="currentColor" />,
-  },
-  {
-    tool: "linestring",
-    label: "Line",
-    icon: (
-      <polyline
-        points="4,18 10,8 15,14 20,5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-    ),
-  },
-  {
-    tool: "polygon",
-    label: "Polygon",
-    icon: (
-      <polygon
-        points="12,3 21,10 17,20 7,20 3,10"
-        fill="currentColor"
-        fillOpacity="0.25"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-    ),
-  },
+const ANALYSES: { kind: AnalysisKind; title: string }[] = [
+  { kind: "detect", title: "Object detection" },
+  { kind: "segment", title: "Segmentation" },
 ];
 
-const aiTools: (ToolButton & { tool: AnalysisKind })[] = [
-  {
-    tool: "detect",
-    label: "Object detection",
-    description: "Find objects inside an area",
-    icon: (
-      <g fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4" />
-        <rect x="9" y="9" width="6" height="6" rx="1" />
-      </g>
-    ),
-  },
-  {
-    tool: "segment",
-    label: "Segmentation",
-    description: "Outline the objects you draw around",
-    icon: (
-      <g fill="none" stroke="currentColor" strokeWidth="2">
-        <path
-          d="M6 7l6-3 7 4-1 8-6 4-7-4z"
-          strokeDasharray="3 2"
-          strokeLinejoin="round"
-        />
-        <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-      </g>
-    ),
-  },
-];
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h2 className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-      {children}
-    </h2>
-  );
-}
+/** "< 1km²" / "< 50,000m²" */
+const limitText = (m2: number) => `< ${formatAreaShort(m2).replace(" ", "")}`;
 
 export default function Sidebar({
-  view,
-  tool,
-  counts,
-  inputs,
+  area,
+  drawing,
   jobs,
   disabled,
-  onViewChange,
-  onToolChange,
-  onRemoveInput,
+  onDrawArea,
+  onCancelDraw,
+  onClearArea,
+  onFocusArea,
   onStart,
+  onFocusJob,
   onCancelJob,
   onDownloadJob,
   onRemoveJob,
-  // Used by the commented-out Clear all button below.
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  onClear,
 }: SidebarProps) {
-  // Used by the commented-out Clear all button below.
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const total =
-    counts.point + counts.linestring + counts.polygon + Object.keys(inputs).length;
+  const areaM2 = area ? polygonArea(area.geometry) : null;
+  const [selected, setSelected] = useState<AnalysisKind | null>(null);
+
+  // Only one analysis runs at a time.
+  const running = jobs.find((j) => isActiveStatus(j.status));
+
+  const canRun = (kind: AnalysisKind) =>
+    !disabled && !drawing && !running && areaM2 !== null && areaM2 <= MAX_AREA_M2[kind];
+  // A choice that can no longer run (area cleared / too big) counts as off.
+  const chosen = selected && canRun(selected) ? selected : null;
+
+  // Switching one on switches the other off.
+  const toggle = (kind: AnalysisKind) => setSelected((prev) => (prev === kind ? null : kind));
+
+  const run = () => {
+    if (!chosen) return;
+    onStart(chosen);
+    setSelected(null);
+  };
+
+  // Bring a newly started job into view (the list sits below the fold).
+  const jobsRef = useRef<HTMLElement>(null);
+  const newest = jobs[0]?.createdAt;
+  useEffect(() => {
+    if (newest) jobsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [newest]);
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col gap-6 overflow-y-auto border-r border-zinc-200 bg-white p-4 text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
-      <h1 className="text-lg font-semibold">GeoSentinel</h1>
+    <aside
+      className="pointer-events-none absolute inset-y-0 right-0 z-20 flex flex-col font-mono"
+      style={{ width: SIDEBAR_WIDTH }}
+    >
+      <div className="ui-panel pointer-events-auto mx-3 mt-3 flex min-h-0 flex-1 flex-col">
+        <header className="px-5 pb-4 pt-5">
+          <div className="flex items-start justify-between gap-2">
+            <h1 className="text-[30px] font-light leading-none tracking-[0.02em] text-slate-50">
+              GEOSENTINEL
+            </h1>
+            <span className="whitespace-nowrap pt-0.5 text-[10px] text-[var(--ui-muted)]">
+              STATUS <span className="ui-sep">{"//"}</span>{" "}
+              {disabled ? (
+                <span className="text-[var(--ui-amber)]">LOADING</span>
+              ) : (
+                <span className="text-[var(--ui-green)]">READY</span>
+              )}
+            </span>
+          </div>
+          <p className="mt-3 whitespace-nowrap text-[10px] uppercase tracking-[0.02em] text-[var(--ui-muted)]">
+            Find and outline objects in satellite imagery
+          </p>
+        </header>
 
-      {view === "home" ? (
-        <>
-          <section className="flex flex-col gap-2">
-            <SectionTitle>AI analysis</SectionTitle>
-            {aiTools.map((t) => {
-              const jobCount = jobs.filter((j) => j.kind === t.tool).length;
-              return (
-                <button
-                  key={t.tool}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onViewChange(t.tool)}
-                  className="flex items-center gap-3 rounded-md border border-zinc-200 px-3 py-2 text-left text-sm transition-colors hover:border-purple-300 hover:bg-purple-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-800 dark:hover:border-purple-900 dark:hover:bg-purple-950/40"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="h-5 w-5 shrink-0 text-purple-600"
-                    aria-hidden
+        <div className="ui-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-4">
+          {/* Area of interest */}
+          <section className="ui-corners px-4 pb-4 pt-5">
+            <Heading>Area of interest</Heading>
+            {drawing ? (
+              <DrawingState onCancel={onCancelDraw} />
+            ) : area && areaM2 !== null ? (
+              <AreaState
+                area={area}
+                areaM2={areaM2}
+                onFocus={onFocusArea}
+                onRedraw={onDrawArea}
+                onClear={onClearArea}
+              />
+            ) : (
+              <EmptyState disabled={disabled} onDraw={onDrawArea} />
+            )}
+          </section>
+
+          {/* Analysis */}
+          <section className="ui-corners px-4 pb-4 pt-5">
+            <Heading>Analysis</Heading>
+            <div className="mt-4 grid grid-cols-2">
+              {ANALYSES.map((a, i) => {
+                const limit = MAX_AREA_M2[a.kind];
+                const over = areaM2 !== null && areaM2 > limit;
+                return (
+                  <div
+                    key={a.kind}
+                    className={`flex flex-col gap-3 ${
+                      i === 0 ? "pr-3" : "border-l border-[var(--ui-line-strong)] pl-3"
+                    }`}
                   >
-                    {t.icon}
-                  </svg>
-                  <span className="flex flex-1 flex-col">
-                    <span>{t.label}</span>
-                    <span className="text-xs text-zinc-500">
-                      {t.description}
-                    </span>
+                    <p className="whitespace-nowrap text-[13px] uppercase leading-tight text-slate-100">
+                      {a.title}
+                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <Toggle
+                        label={a.title}
+                        on={chosen === a.kind || running?.kind === a.kind}
+                        disabled={!canRun(a.kind)}
+                        onChange={() => toggle(a.kind)}
+                      />
+                      <span className="ui-chip" data-warn={over}>
+                        {limitText(limit)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {running ? (
+              <div className="ui-enter mt-4 flex flex-col gap-2">
+                <p className="text-[12px] uppercase text-[var(--ui-amber)]">
+                  Analysis in progress
+                  {running.status === "running" && ` ${Math.round(running.progress * 100)}%`}
+                  <span className="text-[var(--ui-muted)] normal-case">
+                    {" "}
+                    · one at a time
                   </span>
-                  {jobCount > 0 && (
-                    <span className="rounded-full bg-purple-100 px-2 py-0.5 text-xs text-purple-700 dark:bg-purple-950 dark:text-purple-300">
-                      {jobCount}
-                    </span>
-                  )}
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="h-4 w-4 shrink-0 text-zinc-400"
-                    aria-hidden
-                  >
-                    <path
-                      d="M9 6l6 6-6 6"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    />
-                  </svg>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onCancelJob(running.id)}
+                  className="ui-btn w-full py-2 text-[15px] hover:!border-rose-400 hover:!bg-rose-400/10 hover:!text-rose-300"
+                >
+                  Cancel analysis
                 </button>
-              );
-            })}
+              </div>
+            ) : (
+              chosen && (
+                <button
+                  type="button"
+                  onClick={run}
+                  className="ui-btn ui-enter mt-4 w-full py-2 text-[15px]"
+                >
+                  Run analysis
+                </button>
+              )
+            )}
           </section>
 
-          {/* Draw tools hidden for now.
-          <section className="flex flex-col gap-2">
-            <SectionTitle>Draw</SectionTitle>
-            {drawTools.map((t) => renderButton(t, "blue"))}
-            <p className="text-xs text-zinc-500">
-              Click any shape on the map to edit it.
+          {/* Results */}
+          <section ref={jobsRef} className="scroll-mt-3 px-4 pt-3">
+            <Heading>Results</Heading>
+            <p className="mt-2 text-[12px] uppercase tracking-[0.04em] text-[var(--ui-muted)]">
+              Each analysis you run appears here.
             </p>
+            <div className="mt-4 border border-dashed border-[var(--ui-line-strong)] px-4 py-3.5">
+              {jobs.length === 0 ? (
+                <ul className="flex flex-col gap-2.5 text-[15px] uppercase text-slate-100">
+                  <li>
+                    <span className="text-[var(--ui-muted)]">01</span>{" "}
+                    <span className="ui-sep">{"//"}</span> Draw an area
+                  </li>
+                  <li>
+                    <span className="text-[var(--ui-muted)]">02</span>{" "}
+                    <span className="ui-sep">{"//"}</span> Choose an analysis
+                  </li>
+                </ul>
+              ) : (
+                <ul className="flex flex-col divide-y divide-dashed divide-[var(--ui-line)]">
+                  {jobs.map((job, i) => (
+                    <JobRow
+                      key={job.id}
+                      job={job}
+                      number={jobs.length - i}
+                      onFocus={() => onFocusJob(job.id)}
+                      onDownload={(f) => onDownloadJob(job.id, f)}
+                      onRemove={() => onRemoveJob(job.id)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </div>
           </section>
-          */}
+        </div>
+      </div>
 
-          {/* Drawn-feature counts hidden with the draw tools.
-          <section className="flex flex-col gap-2">
-            <SectionTitle>Features</SectionTitle>
-            <dl className="grid grid-cols-2 gap-y-1 text-sm">
-              <dt>Points</dt>
-              <dd className="text-right tabular-nums">{counts.point}</dd>
-              <dt>Lines</dt>
-              <dd className="text-right tabular-nums">{counts.linestring}</dd>
-              <dt>Polygons</dt>
-              <dd className="text-right tabular-nums">{counts.polygon}</dd>
-            </dl>
-            <button
-              type="button"
-              disabled={disabled || total === 0}
-              onClick={onClear}
-              className="rounded-md border border-red-200 px-3 py-2 text-sm text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950"
-            >
-              Clear all
-            </button>
-          </section>
-          */}
-        </>
-      ) : (
-        <AnalysisPanel
-          kind={view}
-          input={inputs[view]}
-          jobs={jobs.filter((j) => j.kind === view)}
-          marking={tool === view}
-          disabled={disabled}
-          onBack={() => onViewChange("home")}
-          onMark={() => onToolChange(view)}
-          onCancelMark={() => onToolChange("select")}
-          onRemoveInput={() => onRemoveInput(view)}
-          onStart={() => onStart(view)}
-          onCancelJob={onCancelJob}
-          onDownloadJob={onDownloadJob}
-          onRemoveJob={onRemoveJob}
-        />
-      )}
+      <footer className="pointer-events-auto mt-2 flex items-center justify-between bg-[var(--ui-panel-solid)] px-5 py-2 text-[13px] text-slate-200">
+        <span>
+          STATUS <span className="ui-sep">{"//"}</span> {disabled ? "LOADING" : "READY"}
+        </span>
+        <span className="text-[var(--ui-muted)]">© MapTiler © OSM</span>
+      </footer>
     </aside>
+  );
+}
+
+// ── Pieces ──────────────────────────────────────────────────────────────
+
+function Heading({ children }: { children: React.ReactNode }) {
+  return <h2 className="text-[16px] uppercase tracking-[0.02em] text-slate-100">{children}</h2>;
+}
+
+function Crosshair({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 40 40" className={`h-10 w-10 shrink-0 ${className}`} aria-hidden>
+      <circle
+        cx="20"
+        cy="20"
+        r="11"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeDasharray="2 2.5"
+      />
+      <path d="M20 3v8M20 29v8M3 20h8M29 20h8" stroke="currentColor" strokeWidth="1.2" />
+      <circle cx="20" cy="20" r="1.4" fill="currentColor" />
+    </svg>
+  );
+}
+
+function EmptyState({ disabled, onDraw }: { disabled: boolean; onDraw: () => void }) {
+  return (
+    <>
+      <div className="mt-4 flex items-center gap-4 pl-1">
+        <Crosshair className="text-[var(--ui-muted)]" />
+        <div>
+          <p className="text-[18px] font-light uppercase text-slate-300">
+            No area selected <span className="text-[var(--ui-muted)]">{"//"}</span>
+          </p>
+          <p className="text-[12px] text-[var(--ui-muted)]">Outline area to begin analysis</p>
+        </div>
+      </div>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onDraw}
+        className="ui-btn mt-5 w-full py-2 text-[15px]"
+      >
+        Draw area
+      </button>
+    </>
+  );
+}
+
+function DrawingState({ onCancel }: { onCancel: () => void }) {
+  return (
+    <>
+      <div className="mt-4 flex items-center gap-4 pl-1">
+        <Crosshair className="text-[var(--ui-amber)]" />
+        <div>
+          <p className="text-[18px] font-light uppercase text-[var(--ui-amber)]">
+            Drawing area <span className="opacity-60">{"//"}</span>
+          </p>
+          <p className="text-[12px] text-[var(--ui-muted)]">
+            Click to add points · right-click to finish
+          </p>
+        </div>
+      </div>
+      <button type="button" onClick={onCancel} className="ui-btn mt-5 w-full py-2 text-[15px]">
+        Cancel <span className="text-[var(--ui-muted)]">(Esc)</span>
+      </button>
+    </>
+  );
+}
+
+function AreaState({
+  area,
+  areaM2,
+  onFocus,
+  onRedraw,
+  onClear,
+}: {
+  area: AnalysisInput;
+  areaM2: number;
+  onFocus: () => void;
+  onRedraw: () => void;
+  onClear: () => void;
+}) {
+  const [lng, lat] = polygonCenter(area.geometry);
+  const vertices = area.geometry.coordinates[0].length - 1;
+
+  return (
+    <div className="ui-enter">
+      <div className="mt-4 flex items-center gap-4 pl-1">
+        <Crosshair className="text-[var(--ui-amber)]" />
+        <div className="min-w-0">
+          <p className="text-[22px] font-light leading-tight text-slate-50">
+            {formatAreaShort(areaM2)}
+          </p>
+          <p className="truncate text-[12px] text-[var(--ui-muted)]">
+            {vertices} pts <span className="ui-sep">{"//"}</span> {lat.toFixed(5)}, {lng.toFixed(5)}
+          </p>
+        </div>
+      </div>
+      <div className="mt-5 grid grid-cols-3 gap-1.5 text-[13px]">
+        <button type="button" onClick={onFocus} className="ui-btn py-1.5">
+          Locate
+        </button>
+        <button type="button" onClick={onRedraw} className="ui-btn py-1.5">
+          Redraw
+        </button>
+        <button type="button" onClick={onClear} className="ui-btn py-1.5">
+          Clear
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Toggle({
+  label,
+  on,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  on: boolean;
+  disabled: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onChange}
+      className="ui-toggle"
+    >
+      <span>
+        {disabled && (
+          <svg viewBox="0 0 24 24" className="h-3 w-3" aria-hidden>
+            <path
+              d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM4 4l16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
+        )}
+      </span>
+    </button>
   );
 }

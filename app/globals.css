@@ -1,8 +1,22 @@
 @import "tailwindcss";
 
+/* ── Theme ─────────────────────────────────────────────────────────────
+   Charcoal glass panels, monospace type, one amber accent. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #0b0c0d;
+  --foreground: #e6e6e6;
+
+  --ui-panel: rgb(28 29 31 / 0.9);
+  --ui-panel-solid: #1c1d1f;
+  --ui-line: rgb(255 255 255 / 0.12);
+  --ui-line-strong: rgb(255 255 255 / 0.24);
+  --ui-muted: #9a9a9a;
+  --ui-dim: #6b6b6b;
+  --ui-amber: #e8a33d;
+  --ui-amber-rgb: 232 163 61;
+  --ui-green: #5fd38d;
+
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -12,15 +26,212 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+/* Component classes live in the components layer so Tailwind utilities
+   can still override them per element. */
+@layer components {
+  .ui-panel {
+    background: var(--ui-panel);
+    border: 1px solid var(--ui-line);
+    backdrop-filter: blur(8px);
+    font-family: var(--font-geist-mono), monospace;
+  }
+
+  /* "//" separator. */
+  .ui-sep {
+    color: var(--ui-amber);
+  }
+
+  /* Small grey L-ticks on the four corners of a section. */
+  .ui-corners {
+    --c: var(--ui-line-strong);
+    --s: 9px;
+    background-image:
+      linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)),
+      linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)),
+      linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)),
+      linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c));
+    background-repeat: no-repeat;
+    background-position:
+      top left, top left, top right, top right,
+      bottom left, bottom left, bottom right, bottom right;
+    background-size:
+      var(--s) 1px, 1px var(--s), var(--s) 1px, 1px var(--s),
+      var(--s) 1px, 1px var(--s), var(--s) 1px, 1px var(--s);
+  }
+
+  /* Outlined button; hover turns the edge and text amber. */
+  .ui-btn {
+    border: 1px solid var(--ui-line-strong);
+    background: rgb(255 255 255 / 0.02);
+    color: var(--foreground);
+    font-family: var(--font-geist-mono), monospace;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    transition:
+      border-color 150ms ease,
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+  .ui-btn:hover:not(:disabled),
+  .ui-btn:focus-visible {
+    border-color: var(--ui-amber);
+    background: rgb(var(--ui-amber-rgb) / 0.08);
+    color: var(--ui-amber);
+    outline: none;
+  }
+  .ui-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+
+  /* Rounded limit chip: "< 1km²". Amber when the area is over the limit. */
+  .ui-chip {
+    border: 1px solid var(--ui-line-strong);
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: 11px;
+    color: #cfcfcf;
+    white-space: nowrap;
+  }
+  .ui-chip[data-warn="true"] {
+    border-color: var(--ui-amber);
+    color: var(--ui-amber);
+  }
+
+  /* Toggle switch. */
+  .ui-toggle {
+    position: relative;
+    display: inline-flex;
+    height: 24px;
+    width: 46px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    border: 1px solid var(--ui-line-strong);
+    background: rgb(255 255 255 / 0.06);
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease;
+  }
+  .ui-toggle > span {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    display: grid;
+    place-items: center;
+    height: 18px;
+    width: 22px;
+    border-radius: 999px;
+    background: #8a8a8a;
+    color: #2a2a2a;
+    transition:
+      transform 180ms ease,
+      background-color 160ms ease;
+  }
+  .ui-toggle[aria-checked="true"] {
+    border-color: var(--ui-amber);
+    background: rgb(var(--ui-amber-rgb) / 0.25);
+  }
+  .ui-toggle[aria-checked="true"] > span {
+    transform: translateX(20px);
+    background: var(--ui-amber);
+    color: #1c1d1f;
+  }
+  .ui-toggle:hover:not(:disabled) {
+    border-color: rgb(var(--ui-amber-rgb) / 0.7);
+  }
+  .ui-toggle:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  /* Amber tooltip / tag, as on the map toolbar. */
+  .ui-tip {
+    background: rgb(74 52 22 / 0.92);
+    border: 1px solid rgb(var(--ui-amber-rgb) / 0.35);
+    color: var(--ui-amber);
+    font-family: var(--font-geist-mono), monospace;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .ui-tip-hover {
+    pointer-events: none;
+    opacity: 0;
+    transform: translateX(-4px);
+    transition:
+      opacity 120ms ease,
+      transform 150ms ease;
+  }
+  .group:hover > .ui-tip-hover,
+  .group:focus-within > .ui-tip-hover,
+  .ui-tip-hover[data-show="true"] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .ui-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ui-line-strong) transparent;
+  }
+
+  .ui-enter {
+    animation: ui-enter 220ms ease-out both;
+  }
+} /* @layer components */
+
+@keyframes ui-enter {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+/* Running: a light band moving along the progress line. */
+.ui-progress-run {
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    rgb(255 255 255 / 0.45),
+    transparent
+  );
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: ui-run 1.4s linear infinite;
+}
+@keyframes ui-run {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+
+/* ── MapLibre popup, restyled to match ─────────────────────────────── */
+.maplibregl-popup-content {
+  background: var(--ui-panel-solid) !important;
+  color: var(--foreground) !important;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 0 !important;
+  padding: 5px 9px !important;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 12px;
+  text-transform: uppercase;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.5) !important;
+}
+.maplibregl-popup-tip {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-enter,
+  .ui-progress-run {
+    animation: none !important;
+  }
 }

@@ -3,10 +3,10 @@ import type { FeatureCollection } from "geojson";
 import { LABEL_FONT } from "@/lib/maptiler";
 import type { AnalysisKind } from "./drawing";
 
-/** Result colours: distinct from the purple AI input areas. */
+/** Result colours: distinct from the amber area of interest. */
 export const RESULT_COLORS: Record<AnalysisKind, string> = {
-  detect: "#f97316", // orange
-  segment: "#06b6d4", // cyan
+  detect: "#ff6b1a", // orange
+  segment: "#38bdf8", // blue
 };
 
 const sourceId = (jobId: string) => `job-result-${jobId}`;

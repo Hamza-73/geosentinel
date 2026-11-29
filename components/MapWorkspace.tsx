@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Point, Polygon } from "geojson";
+import type { Polygon } from "geojson";
 import { type MapMouseEvent, Popup } from "maplibre-gl";
 import MapView, { type MapReady } from "@/components/map/page";
+import MapToolbar from "@/components/map/MapToolbar";
+// import MapReadout from "@/components/map/MapReadout";
+import DrawAreaLabel from "@/components/map/DrawAreaLabel";
+import { syncAreaOutline } from "@/components/map/areaOutline";
 import {
   addJobResult,
   fillLayerId,
@@ -17,38 +21,36 @@ import {
   exportGeoJSON,
   exportPNG,
 } from "@/lib/exports";
-// import DrawHint from "@/components/map/DrawHint";
-import Sidebar, { type SidebarView } from "@/components/Sidebar/page";
+import Sidebar, { SIDEBAR_WIDTH } from "@/components/Sidebar/page";
 import {
+  AREA_MODE,
   type AnalysisInput,
   type AnalysisJob,
   type AnalysisKind,
-  countFeatures,
   type DrawTool,
-  emptyCounts,
-  type FeatureCounts,
-  isAnalysisTool,
+  polygonBounds,
 } from "@/components/map/drawing";
 
-type Inputs = Partial<Record<AnalysisKind, AnalysisInput>>;
+/** Room around an area when zooming to it (px); the panel covers the right. */
+const FIT_PADDING = { top: 80, bottom: 80, left: 110, right: SIDEBAR_WIDTH + 60 };
 
 export default function MapWorkspace() {
   const [ready, setReady] = useState<MapReady | null>(null);
-  const [view, setView] = useState<SidebarView>("home");
   const [tool, setTool] = useState<DrawTool>("select");
-  const [counts, setCounts] = useState<FeatureCounts>(emptyCounts);
-  /** The point / area currently marked for each analysis tool. */
-  const [inputs, setInputs] = useState<Inputs>({});
+  /** The area of interest the analyses run on. */
+  const [area, setArea] = useState<AnalysisInput | null>(null);
   const [jobs, setJobs] = useState<AnalysisJob[]>([]);
 
-  // Latest inputs for Terra Draw event handlers (which aren't re-bound on
+  // Latest area for Terra Draw event handlers (which aren't re-bound on
   // every render).
-  const inputsRef = useRef(inputs);
+  const areaRef = useRef(area);
   useEffect(() => {
-    inputsRef.current = inputs;
-  }, [inputs]);
+    areaRef.current = area;
+  }, [area]);
 
   const draw = ready?.draw;
+  const map = ready?.map;
+  const drawing = tool === AREA_MODE;
 
   const changeTool = useCallback(
     (next: DrawTool) => {
@@ -61,29 +63,18 @@ export default function MapWorkspace() {
   useEffect(() => {
     if (!draw) return;
 
-    const updateCounts = () => setCounts(countFeatures(draw));
-
-    // One feature per tool activation: once a shape is finished, go back
-    // to select mode so clicks edit instead of draw.
+    // One area at a time: once it's finished, go back to select mode so
+    // clicks edit instead of draw.
     const onFinish = (id: string | number, context: { mode: string }) => {
-      updateCounts();
-
-      const kind = context.mode;
-      if (isAnalysisTool(kind)) {
+      if (context.mode === AREA_MODE) {
         const feature = draw.getSnapshotFeature(id);
         if (feature) {
-          // Each tool has one marked input; a new one replaces the old.
-          const old = inputsRef.current[kind];
+          // A new area replaces the old one.
+          const old = areaRef.current;
           if (old && old.featureId !== id && draw.getSnapshotFeature(old.featureId)) {
             draw.removeFeatures([old.featureId]);
           }
-          setInputs((prev) => ({
-            ...prev,
-            [kind]: {
-              featureId: id,
-              geometry: feature.geometry as Point | Polygon,
-            },
-          }));
+          setArea({ featureId: id, geometry: feature.geometry as Polygon });
         }
       }
 
@@ -93,32 +84,14 @@ export default function MapWorkspace() {
       }
     };
 
-    // Keep marked inputs in sync when they're edited on the map, and drop
-    // them if the feature is deleted.
+    // Keep the area in sync when it's edited on the map, and drop it if the
+    // feature is deleted.
     const onChange = (ids: (string | number)[], type: string) => {
-      updateCounts();
       if (type !== "update" && type !== "delete") return;
-      setInputs((prev) => {
-        let changed = false;
-        const next: Inputs = {};
-        for (const [kind, input] of Object.entries(prev) as [
-          AnalysisKind,
-          AnalysisInput,
-        ][]) {
-          if (!ids.includes(input.featureId)) {
-            next[kind] = input;
-            continue;
-          }
-          changed = true;
-          const feature = draw.getSnapshotFeature(input.featureId);
-          if (feature) {
-            next[kind] = {
-              ...input,
-              geometry: feature.geometry as Point | Polygon,
-            };
-          }
-        }
-        return changed ? next : prev;
+      setArea((prev) => {
+        if (!prev || !ids.includes(prev.featureId)) return prev;
+        const feature = draw.getSnapshotFeature(prev.featureId);
+        return feature ? { ...prev, geometry: feature.geometry as Polygon } : null;
       });
     };
 
@@ -129,6 +102,15 @@ export default function MapWorkspace() {
       draw.off("finish", onFinish);
     };
   }, [draw, changeTool]);
+
+  // Dashed amber outline under the area (Terra Draw can't dash lines).
+  useEffect(() => {
+    if (!draw || !map) return;
+    const update = () => syncAreaOutline(map, draw);
+    update();
+    draw.on("change", update);
+    return () => draw.off("change", update);
+  }, [draw, map]);
 
   // Esc leaves the current drawing tool (Terra Draw discards the
   // unfinished shape itself).
@@ -141,30 +123,41 @@ export default function MapWorkspace() {
     return () => window.removeEventListener("keydown", onKey);
   }, [tool, changeTool]);
 
-  const handleViewChange = (next: SidebarView) => {
-    // Stop any in-progress marking when leaving a panel.
-    if (tool !== "select") changeTool("select");
-    setView(next);
+  const handleDrawArea = () => changeTool(AREA_MODE);
+  const handleCancelDraw = () => changeTool("select");
+
+  const handleClearArea = () => {
+    if (area && draw?.getSnapshotFeature(area.featureId)) {
+      draw.removeFeatures([area.featureId]);
+    }
+    setArea(null);
   };
 
-  const handleRemoveInput = (kind: AnalysisKind) => {
-    const input = inputs[kind];
-    if (input && draw?.getSnapshotFeature(input.featureId)) {
-      draw.removeFeatures([input.featureId]);
-    }
-    setInputs((prev) => {
-      const next = { ...prev };
-      delete next[kind];
-      return next;
+  const fitTo = (polygon: Polygon) =>
+    map?.fitBounds(polygonBounds(polygon), {
+      padding: FIT_PADDING,
+      maxZoom: 19.5,
+      duration: 900,
     });
+
+  const handleFocusArea = () => {
+    if (area) fitTo(area.geometry);
   };
+
+  const handleFocusJob = (id: string) => {
+    const job = jobs.find((j) => j.id === id);
+    if (job?.geometry.type === "Polygon") fitTo(job.geometry);
+  };
+
+  /** Jobs cancelled while their POST was still in flight. */
+  const cancelledEarly = useRef(new Set<string>());
 
   const updateJob = (id: string, patch: Partial<AnalysisJob>) =>
     setJobs((prev) => prev.map((j) => (j.id === id ? { ...j, ...patch } : j)));
 
   const handleStart = async (kind: AnalysisKind) => {
-    const input = inputs[kind];
-    if (!input || input.geometry.type !== "Polygon") return;
+    if (!area) return;
+    const input = area;
 
     // Show the card immediately; swap in the server id once created.
     const tempId = `pending-${crypto.randomUUID()}`;
@@ -176,7 +169,6 @@ export default function MapWorkspace() {
         featureId: input.featureId,
         status: "starting",
         progress: 0,
-        message: "Submitting…",
         createdAt: Date.now(),
       },
       ...prev,
@@ -189,6 +181,12 @@ export default function MapWorkspace() {
         body: JSON.stringify({ kind, polygon: input.geometry }),
       });
       const body = await res.json();
+      if (cancelledEarly.current.has(tempId)) {
+        // Cancelled before the server answered: cancel it there too.
+        cancelledEarly.current.delete(tempId);
+        if (res.ok) fetch(`/api/jobs/${body.id}`, { method: "DELETE" }).catch(() => {});
+        return;
+      }
       if (!res.ok) {
         updateJob(tempId, { status: "error", error: body.error ?? `HTTP ${res.status}` });
         return;
@@ -197,7 +195,6 @@ export default function MapWorkspace() {
         id: body.id,
         status: body.status,
         progress: body.progress ?? 0,
-        message: "Waiting for the AI worker…",
       });
     } catch {
       updateJob(tempId, { status: "error", error: "Network error: could not reach the server." });
@@ -206,7 +203,7 @@ export default function MapWorkspace() {
 
   // Poll active jobs until they finish.
   const activeIds = jobs
-    .filter((j) => (j.status === "queued" || j.status === "running"))
+    .filter((j) => j.status === "queued" || j.status === "running")
     .map((j) => j.id)
     .join(",");
 
@@ -220,13 +217,18 @@ export default function MapWorkspace() {
         ids.map(async (id) => {
           try {
             const res = await fetch(`/api/jobs/${id}`, { cache: "no-store" });
-            if (!res.ok || stopped) return;
+            if (stopped) return;
+            if (res.status === 404) {
+              // Deleted from the database: stop waiting for it.
+              updateJob(id, { status: "error", error: "This job no longer exists." });
+              return;
+            }
+            if (!res.ok) return;
             const job = await res.json();
             updateJob(id, {
               status: job.status,
               progress: job.progress,
-              message:
-                job.status === "queued" ? "Waiting for the AI worker…" : job.message,
+              message: job.message,
               error: job.error,
               stats: job.stats,
               result: job.result,
@@ -247,7 +249,6 @@ export default function MapWorkspace() {
   }, [activeIds]);
 
   // Draw finished results on the map; remove layers of removed jobs.
-  const map = ready?.map;
   const drawnResults = useRef(new Set<string>());
   useEffect(() => {
     if (!map) return;
@@ -274,14 +275,9 @@ export default function MapWorkspace() {
       if (clearedJobs.current.has(job.id)) continue;
       clearedJobs.current.add(job.id);
 
-      const { kind, featureId } = job;
+      const { featureId } = job;
       if (draw.getSnapshotFeature(featureId)) draw.removeFeatures([featureId]);
-      setInputs((prev) => {
-        if (prev[kind]?.featureId !== featureId) return prev;
-        const next = { ...prev };
-        delete next[kind];
-        return next;
-      });
+      setArea((prev) => (prev?.featureId === featureId ? null : prev));
     }
   }, [draw, jobs]);
 
@@ -318,7 +314,12 @@ export default function MapWorkspace() {
   }, [map, resultLayerKey, tool]);
 
   const handleCancelJob = async (id: string) => {
-    updateJob(id, { message: "Cancelling…" });
+    if (id.startsWith("pending-")) {
+      // Not created on the server yet; handleStart cancels it once it is.
+      cancelledEarly.current.add(id);
+      updateJob(id, { status: "cancelled" });
+      return;
+    }
     try {
       const res = await fetch(`/api/jobs/${id}`, { method: "DELETE" });
       const body = await res.json();
@@ -326,7 +327,7 @@ export default function MapWorkspace() {
       if (res.ok) updateJob(id, { status: "cancelled", message: null });
       else if (body.status) updateJob(id, { status: body.status });
     } catch {
-      updateJob(id, { message: "Could not cancel (network error)." });
+      updateJob(id, { error: "Could not cancel (network error)." });
     }
   };
 
@@ -351,34 +352,42 @@ export default function MapWorkspace() {
     setJobs((prev) => prev.filter((j) => j.id !== id));
   };
 
-  const handleClear = () => {
-    draw?.clear();
-    setCounts(emptyCounts);
-    setInputs({});
-  };
-
   return (
-    <div className="flex h-screen w-full">
+    <div className="relative h-screen w-full overflow-hidden bg-[var(--background)]">
+      <main className="absolute inset-0">
+        <MapView onReady={setReady} />
+        {ready && (
+          <>
+            <MapToolbar
+              map={ready.map}
+              draw={ready.draw}
+              drawing={drawing}
+              hasArea={area !== null}
+              onDraw={handleDrawArea}
+              onCancelDraw={handleCancelDraw}
+              onClearArea={handleClearArea}
+            />
+            {/* Coordinates / zoom readout hidden for now.
+            <MapReadout map={ready.map} className="right-[388px]" /> */}
+            {drawing && <DrawAreaLabel map={ready.map} draw={ready.draw} />}
+          </>
+        )}
+      </main>
       <Sidebar
-        view={view}
-        tool={tool}
-        counts={counts}
-        inputs={inputs}
+        area={area}
+        drawing={drawing}
         jobs={jobs}
         disabled={!draw}
-        onViewChange={handleViewChange}
-        onToolChange={changeTool}
-        onRemoveInput={handleRemoveInput}
+        onDrawArea={handleDrawArea}
+        onCancelDraw={handleCancelDraw}
+        onClearArea={handleClearArea}
+        onFocusArea={handleFocusArea}
         onStart={handleStart}
+        onFocusJob={handleFocusJob}
         onCancelJob={handleCancelJob}
         onDownloadJob={handleDownloadJob}
         onRemoveJob={handleRemoveJob}
-        onClear={handleClear}
       />
-      <main className="relative flex-1">
-        <MapView onReady={setReady} />
-        {/* {ready && <DrawHint map={ready.map} draw={ready.draw} tool={tool} />} */}
-      </main>
     </div>
   );
 }
