@@ -22,6 +22,8 @@ import {
   exportPNG,
 } from "@/lib/exports";
 import Sidebar, { SIDEBAR_WIDTH } from "@/components/Sidebar/page";
+import BootScreen from "@/components/BootScreen";
+import { MAPTILER_KEY } from "@/lib/maptiler";
 import {
   AREA_MODE,
   type AnalysisInput,
@@ -36,6 +38,24 @@ const FIT_PADDING = { top: 80, bottom: 80, left: 110, right: SIDEBAR_WIDTH + 60 
 
 export default function MapWorkspace() {
   const [ready, setReady] = useState<MapReady | null>(null);
+
+  // Loading screen steps: page started → map + tools ready → first imagery drawn.
+  const [started, setStarted] = useState(false);
+  const [imageryShown, setImageryShown] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setStarted(true), 0);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    const m = ready?.map;
+    if (!m) return;
+    // "idle" = everything in view has been loaded and drawn.
+    const onIdle = () => setImageryShown(true);
+    m.once("idle", onIdle);
+    return () => {
+      m.off("idle", onIdle);
+    };
+  }, [ready]);
   const [tool, setTool] = useState<DrawTool>("select");
   /** The area of interest the analyses run on. */
   const [area, setArea] = useState<AnalysisInput | null>(null);
@@ -388,6 +408,15 @@ export default function MapWorkspace() {
         onDownloadJob={handleDownloadJob}
         onRemoveJob={handleRemoveJob}
       />
+      {MAPTILER_KEY && (
+        <BootScreen
+          steps={[
+            { label: "Starting up", done: started },
+            { label: "Loading map & tools", done: ready !== null },
+            { label: "Fetching satellite imagery", done: imageryShown },
+          ]}
+        />
+      )}
     </div>
   );
 }
