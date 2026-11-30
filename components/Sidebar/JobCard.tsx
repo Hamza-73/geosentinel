@@ -58,17 +58,16 @@ export default function JobRow({
   return (
     <li className="ui-enter flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0">
       {/* Log line */}
-      <div className="flex items-baseline gap-2 whitespace-nowrap text-[14px]">
-        <span className="text-[var(--ui-muted)]">{String(number).padStart(2, "0")}</span>
-        <span className="ui-sep">{"//"}</span>
-        <span className="uppercase text-slate-100">{KIND_LABEL[job.kind]}</span>
+      <div className="flex min-w-0 items-baseline gap-2 whitespace-nowrap text-[14px]">
+        <span className="shrink-0 text-[var(--ui-muted)]">{String(number).padStart(2, "0")}</span>
+        <span className="ui-sep shrink-0">{"//"}</span>
+        <span className="min-w-0 truncate uppercase text-slate-100">{KIND_LABEL[job.kind]}</span>
         <span
-          className="mb-[2px] h-1.5 w-1.5 self-center"
+          className="mb-[2px] h-1.5 w-1.5 shrink-0 self-center"
           style={{ background: RESULT_COLORS[job.kind] }}
         />
-        <span className={`ml-auto text-xs uppercase ${status.className}`}>
+        <span className={`ml-auto shrink-0 text-xs uppercase ${status.className}`}>
           {status.label}
-          {job.status === "running" && ` ${pct}%`}
         </span>
       </div>
 
@@ -79,15 +78,22 @@ export default function JobRow({
 
         {/* Progress line */}
         {active && (
-          <div className="h-[2px] bg-white/10">
-            <div
-              className={`h-full transition-[width] duration-700 ${
-                job.status === "running"
-                  ? "ui-progress-run bg-[var(--ui-amber)]"
-                  : "ui-progress-run w-full bg-white/15"
-              }`}
-              style={job.status === "running" ? { width: `${Math.max(pct, 2)}%` } : undefined}
-            />
+          <div className="flex items-center gap-2.5">
+            <div className="h-[2px] min-w-0 flex-1 bg-white/10">
+              <div
+                className={`h-full transition-[width] duration-700 ${
+                  job.status === "running"
+                    ? "ui-progress-run bg-[var(--ui-amber)]"
+                    : "ui-progress-run w-full bg-white/15"
+                }`}
+                style={job.status === "running" ? { width: `${Math.max(pct, 2)}%` } : undefined}
+              />
+            </div>
+            {job.status === "running" && (
+              <span className="w-9 shrink-0 text-right text-[11px] tabular-nums text-[var(--ui-amber)]">
+                {pct}%
+              </span>
+            )}
           </div>
         )}
 

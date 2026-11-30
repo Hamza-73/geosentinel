@@ -69,8 +69,8 @@ export default function MapView({ onReady }: MapViewProps) {
     const map = new Map({
       container: containerRef.current,
       style: satelliteStyle(MAPTILER_KEY),
-      center: [-111.325, 32.508],
-      zoom: 19,
+      center: [-76.97980826241628, 38.89731761737541],
+      zoom: 17,
       // No on-map attribution (the PNG export still credits MapTiler / OSM).
       attributionControl: false,
     });

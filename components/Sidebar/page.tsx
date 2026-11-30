@@ -18,6 +18,8 @@ import JobRow from "./JobCard";
 export const SIDEBAR_WIDTH = 376;
 
 type SidebarProps = {
+  /** False while the AI worker isn't deployed: samples only, Run disabled. */
+  live: boolean;
   area: AnalysisInput | null;
   /** True while the area is being drawn on the map. */
   drawing: boolean;
@@ -46,6 +48,7 @@ const ANALYSES: { kind: AnalysisKind; title: string }[] = [
 const limitText = (m2: number) => `< ${formatAreaShort(m2).replace(" ", "")}`;
 
 export default function Sidebar({
+  live,
   area,
   drawing,
   jobs,
@@ -86,7 +89,11 @@ export default function Sidebar({
   const jobsRef = useRef<HTMLElement>(null);
   const newest = jobs[0]?.createdAt;
   useEffect(() => {
-    if (newest) jobsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // Not for the samples loaded on start: keep the panel at the top.
+    if (newest && !jobs[0]?.sample) {
+      jobsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newest]);
 
   return (
@@ -184,7 +191,8 @@ export default function Sidebar({
                 </button>
               </div>
             ) : (
-              chosen && (
+              chosen &&
+              (live ? (
                 <button
                   type="button"
                   onClick={run}
@@ -192,7 +200,27 @@ export default function Sidebar({
                 >
                   Run analysis
                 </button>
-              )
+              ) : (
+                // Disabled until the AI worker is deployed. The wrapper takes
+                // the hover, since disabled buttons don't get mouse events.
+                <div className="group ui-enter relative mt-4" title="Live analysis will be available soon">
+                  <button
+                    type="button"
+                    disabled
+                    aria-describedby="run-soon"
+                    className="ui-btn pointer-events-none w-full py-2 text-[15px]"
+                  >
+                    Run analysis
+                  </button>
+                  <span
+                    id="run-soon"
+                    role="tooltip"
+                    className="ui-tip ui-tip-hover absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap px-2 py-[3px]"
+                  >
+                    Live analysis will be available soon
+                  </span>
+                </div>
+              ))
             )}
           </section>
 
@@ -200,7 +228,7 @@ export default function Sidebar({
           <section ref={jobsRef} className="scroll-mt-3 px-4 pt-3">
             <Heading>Results</Heading>
             <p className="mt-2 text-[12px] uppercase tracking-[0.04em] text-[var(--ui-muted)]">
-              Each analysis you run appears here.
+              {live ? "Each analysis you run appears here." : "Sample results \u00b7 live analysis coming soon."}
             </p>
             <div className="mt-4 border border-dashed border-[var(--ui-line-strong)] px-4 py-3.5">
               {jobs.length === 0 ? (

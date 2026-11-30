@@ -24,6 +24,7 @@ import {
 } from "@/lib/exports";
 import Sidebar, { SIDEBAR_WIDTH } from "@/components/Sidebar/page";
 import BootScreen from "@/components/BootScreen";
+import { LIVE_ANALYSIS, SAMPLE_VIEW, sampleJobs } from "@/lib/samples";
 import { MAPTILER_KEY } from "@/lib/maptiler";
 import {
   AREA_MODE,
@@ -160,6 +161,18 @@ export default function MapWorkspace() {
       maxZoom: 19.5,
       duration: 900,
     });
+
+  // While live analysis is off, show the sample results and frame them.
+  // Added after mount so server and client HTML match (times are local).
+  useEffect(() => {
+    if (LIVE_ANALYSIS) return;
+    const t = setTimeout(() => setJobs(sampleJobs(Date.now())), 0);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (LIVE_ANALYSIS || !map) return;
+    map.fitBounds(polygonBounds(SAMPLE_VIEW), { padding: FIT_PADDING, maxZoom: 19.5, duration: 0 });
+  }, [map]);
 
   const handleFocusArea = () => {
     if (area) fitTo(area.geometry);
@@ -413,6 +426,7 @@ export default function MapWorkspace() {
         )}
       </main>
       <Sidebar
+        live={LIVE_ANALYSIS}
         area={area}
         drawing={drawing}
         jobs={jobs}

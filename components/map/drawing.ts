@@ -41,6 +41,8 @@ export type AnalysisJob = {
   geometry: Point | Polygon;
   /** Terra Draw feature the job was started from (removed once it's done). */
   featureId?: string | number;
+  /** A built-in sample result (shown while live analysis is off). */
+  sample?: boolean;
   status: JobStatus;
   /** 0..1 */
   progress: number;
