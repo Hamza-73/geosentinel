@@ -14,8 +14,11 @@ import type { ExportFormat } from "@/lib/exports";
 import { MAX_AREA_M2 } from "@/lib/limits";
 import JobRow from "./JobCard";
 
-/** Width of the right column (panel + margins), for map padding. */
+/** Width of the right column on desktop (panel + margins), for map padding. */
 export const SIDEBAR_WIDTH = 376;
+/** On phones the panel is a bottom sheet: collapsed and expanded heights. */
+export const SHEET_PEEK = "max-md:h-[258px]";
+const SHEET_OPEN = "max-md:h-[78dvh]";
 
 type SidebarProps = {
   /** False while the AI worker isn't deployed: samples only, Run disabled. */
@@ -27,6 +30,7 @@ type SidebarProps = {
   disabled: boolean;
   onDrawArea: () => void;
   onCancelDraw: () => void;
+  onFinishDraw: () => void;
   onClearArea: () => void;
   onFocusArea: () => void;
   onStart: (kind: AnalysisKind) => void;
@@ -55,6 +59,7 @@ export default function Sidebar({
   disabled,
   onDrawArea,
   onCancelDraw,
+  onFinishDraw,
   onClearArea,
   onFocusArea,
   onStart,
@@ -67,6 +72,17 @@ export default function Sidebar({
 }: SidebarProps) {
   const areaM2 = area ? polygonArea(area.geometry) : null;
   const [selected, setSelected] = useState<AnalysisKind | null>(null);
+
+  // Phones: bottom sheet. Collapsed while drawing (to see the map), opened
+  // once an area is drawn so the analyses are in view.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const expanded = sheetOpen && !drawing;
+  const areaId = area?.featureId;
+  useEffect(() => {
+    if (areaId == null || drawing) return;
+    const t = setTimeout(() => setSheetOpen(true), 0);
+    return () => clearTimeout(t);
+  }, [areaId, drawing]);
 
   // Only one analysis runs at a time.
   const running = jobs.find((j) => isActiveStatus(j.status));
@@ -98,13 +114,24 @@ export default function Sidebar({
 
   return (
     <aside
-      className="pointer-events-none absolute inset-y-0 right-0 z-20 flex flex-col font-mono"
-      style={{ width: SIDEBAR_WIDTH }}
+      className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col font-mono max-md:transition-[height] max-md:duration-300 md:inset-x-auto md:inset-y-0 md:right-0 md:w-[376px] ${
+        expanded ? SHEET_OPEN : SHEET_PEEK
+      }`}
     >
-      <div className="ui-panel pointer-events-auto mx-3 mt-3 flex min-h-0 flex-1 flex-col">
-        <header className="px-5 pb-4 pt-5">
+      <div className="ui-panel pointer-events-auto flex min-h-0 flex-1 flex-col max-md:border-x-0 max-md:border-b-0 md:mx-3 md:mt-3">
+        {/* Phones: grab handle to expand / collapse the sheet. */}
+        <button
+          type="button"
+          onClick={() => setSheetOpen((v) => !v)}
+          aria-expanded={expanded}
+          aria-label={expanded ? "Collapse panel" : "Expand panel"}
+          className="flex w-full items-center justify-center pb-1 pt-2.5 md:hidden"
+        >
+          <span className="h-1 w-10 rounded-full bg-white/25" />
+        </button>
+        <header className="px-5 pb-3 pt-2 md:pb-4 md:pt-5">
           <div className="flex items-start justify-between gap-2">
-            <h1 className="text-[30px] font-light leading-none tracking-[0.02em] text-slate-50">
+            <h1 className="text-[22px] font-light leading-none tracking-[0.02em] text-slate-50 md:text-[30px] tracking-wide">
               GEOSENTINEL
             </h1>
             <span className="whitespace-nowrap pt-0.5 text-[10px] text-[var(--ui-muted)]">
@@ -116,7 +143,7 @@ export default function Sidebar({
               )}
             </span>
           </div>
-          <p className="mt-3 whitespace-nowrap text-[10px] uppercase tracking-[0.02em] text-[var(--ui-muted)]">
+          <p className="mt-3 whitespace-nowrap text-[10px] uppercase tracking-[0.02em] text-[var(--ui-muted)] max-md:hidden">
             Find and outline objects in satellite imagery
           </p>
         </header>
@@ -126,7 +153,7 @@ export default function Sidebar({
           <section className="ui-corners px-4 pb-4 pt-5">
             <Heading>Area of interest</Heading>
             {drawing ? (
-              <DrawingState onCancel={onCancelDraw} />
+              <DrawingState onCancel={onCancelDraw} onFinish={onFinishDraw} />
             ) : area && areaM2 !== null ? (
               <AreaState
                 area={area}
@@ -219,6 +246,10 @@ export default function Sidebar({
                   >
                     Live analysis will be available soon
                   </span>
+                  {/* Touch screens have no hover: say it in plain text. */}
+                  <p className="mt-2 text-center text-[11px] uppercase text-[var(--ui-amber)] md:hidden">
+                    Live analysis will be available soon
+                  </p>
                 </div>
               ))
             )}
@@ -263,7 +294,7 @@ export default function Sidebar({
         </div>
       </div>
 
-      <footer className="pointer-events-auto mt-2 flex items-center justify-between bg-[var(--ui-panel-solid)] px-5 py-2 text-[13px] text-slate-200">
+      <footer className="pointer-events-auto mt-2 flex items-center justify-between bg-[var(--ui-panel-solid)] px-5 py-2 text-[13px] text-slate-200 max-md:hidden">
         <span>
           STATUS <span className="ui-sep">{"//"}</span> {disabled ? "LOADING" : "READY"}
         </span>
@@ -321,7 +352,7 @@ function EmptyState({ disabled, onDraw }: { disabled: boolean; onDraw: () => voi
   );
 }
 
-function DrawingState({ onCancel }: { onCancel: () => void }) {
+function DrawingState({ onCancel, onFinish }: { onCancel: () => void; onFinish: () => void }) {
   return (
     <>
       <div className="mt-4 flex items-center gap-4 pl-1">
@@ -331,13 +362,19 @@ function DrawingState({ onCancel }: { onCancel: () => void }) {
             Drawing area <span className="opacity-60">{"//"}</span>
           </p>
           <p className="text-[12px] text-[var(--ui-muted)]">
-            Click to add points · right-click to finish
+            <span className="md:hidden">Tap to add points (3 or more), then Finish</span>
+            <span className="max-md:hidden">Click to add points · right-click to finish</span>
           </p>
         </div>
       </div>
-      <button type="button" onClick={onCancel} className="ui-btn mt-5 w-full py-2 text-[15px]">
-        Cancel <span className="text-[var(--ui-muted)]">(Esc)</span>
-      </button>
+      <div className="mt-5 grid grid-cols-2 gap-1.5">
+        <button type="button" onClick={onFinish} className="ui-btn py-2 text-[15px]">
+          Finish
+        </button>
+        <button type="button" onClick={onCancel} className="ui-btn py-2 text-[15px]">
+          Cancel <span className="text-[var(--ui-muted)] max-md:hidden">(Esc)</span>
+        </button>
+      </div>
     </>
   );
 }

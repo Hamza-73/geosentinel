@@ -79,7 +79,7 @@ export default function BootScreen({ steps: realSteps }: { steps: BootStep[] }) 
 
         <h1
           className="boot-in mt-8 text-[44px] font-light leading-none tracking-[0.06em] text-slate-50"
-          style={{ animationDelay: "120ms" }}
+          style={{ animationDelay: "120ms", letterSpacing: "3px" }}
         >
           GEOSENTINEL
         </h1>

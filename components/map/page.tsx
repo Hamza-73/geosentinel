@@ -48,7 +48,13 @@ const leftClickOnly = {
 
 const keyEvents = { cancel: "Escape", finish: "Enter" };
 
-export type MapReady = { map: Map; draw: TerraDraw };
+export type MapReady = {
+  map: Map;
+  draw: TerraDraw;
+  /** Finish the shape being drawn (if it has enough points). For touch
+   *  screens, which have no right-click. Returns true if it finished. */
+  finishDrawing: () => boolean;
+};
 
 type MapViewProps = {
   /** Called once the map and Terra Draw are ready, and with null on teardown. */
@@ -140,23 +146,29 @@ export default function MapView({ onReady }: MapViewProps) {
       draw.start();
       draw.setMode("select");
 
-      // Right-click finishes the line / polygon being drawn, once it has
-      // enough vertices. Terra Draw only exposes finishing via its key
-      // handler, so trigger that directly.
-      map.on("contextmenu", (e) => {
-        e.preventDefault();
-        if (!draw) return;
+      // Finish the line / polygon being drawn, once it has enough vertices.
+      // Terra Draw only exposes finishing via its key handler, so trigger
+      // that directly.
+      const finishDrawing = () => {
+        if (!draw) return false;
         const mode = draw.getMode();
-        if (!isMultiVertexTool(mode)) return;
-        if (placedVertices(draw) < MIN_POINTS[mode]) return;
+        if (!isMultiVertexTool(mode)) return false;
+        if (placedVertices(draw) < MIN_POINTS[mode]) return false;
         finishable[mode].onKeyUp({
           key: "Enter",
           heldKeys: [],
           preventDefault() {},
         });
+        return true;
+      };
+
+      // Right-click finishes on desktop.
+      map.on("contextmenu", (e) => {
+        e.preventDefault();
+        finishDrawing();
       });
 
-      notifyReady({ map, draw });
+      notifyReady({ map, draw, finishDrawing });
     });
 
     return () => {

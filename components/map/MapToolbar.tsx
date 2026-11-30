@@ -55,7 +55,7 @@ export default function MapToolbar({
   const ready = placed >= MIN_POINTS.area;
 
   return (
-    <div className="ui-panel absolute left-5 top-[30%] z-10 flex flex-col py-1">
+    <div className="ui-panel absolute left-3 top-3 z-10 flex flex-col py-1 md:left-5 md:top-[30%]">
       <Tool
         label={drawing ? "Cancel drawing" : hasArea ? "Redraw area" : "Draw area"}
         active={drawing}
@@ -134,7 +134,8 @@ function Tool({
       </button>
       <span
         data-show={Boolean(tip)}
-        className="ui-tip ui-tip-hover absolute left-full top-1/2 ml-2.5 -mt-[13px] whitespace-nowrap px-2 py-[3px]"
+        // Touch screens: no hover, and the panel already explains drawing.
+        className="ui-tip ui-tip-hover absolute left-full top-1/2 ml-2.5 -mt-[13px] whitespace-nowrap px-2 py-[3px] max-md:hidden"
       >
         {tip ?? label}
       </span>

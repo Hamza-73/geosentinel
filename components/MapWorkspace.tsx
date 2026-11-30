@@ -35,8 +35,12 @@ import {
   polygonBounds,
 } from "@/components/map/drawing";
 
-/** Room around an area when zooming to it (px); the panel covers the right. */
-const FIT_PADDING = { top: 80, bottom: 80, left: 110, right: SIDEBAR_WIDTH + 60 };
+/** Room around an area when zooming to it (px): the panel covers the right
+ *  on desktop and the bottom (as a sheet) on phones. */
+const fitPadding = () =>
+  window.innerWidth < 768
+    ? { top: 70, bottom: Math.round(window.innerHeight * 0.4) + 20, left: 70, right: 30 }
+    : { top: 80, bottom: 80, left: 110, right: SIDEBAR_WIDTH + 60 };
 
 export default function MapWorkspace() {
   const [ready, setReady] = useState<MapReady | null>(null);
@@ -157,7 +161,7 @@ export default function MapWorkspace() {
 
   const fitTo = (polygon: Polygon) =>
     map?.fitBounds(polygonBounds(polygon), {
-      padding: FIT_PADDING,
+      padding: fitPadding(),
       maxZoom: 19.5,
       duration: 900,
     });
@@ -171,7 +175,7 @@ export default function MapWorkspace() {
   }, []);
   useEffect(() => {
     if (LIVE_ANALYSIS || !map) return;
-    map.fitBounds(polygonBounds(SAMPLE_VIEW), { padding: FIT_PADDING, maxZoom: 19.5, duration: 0 });
+    map.fitBounds(polygonBounds(SAMPLE_VIEW), { padding: fitPadding(), maxZoom: 19.5, duration: 0 });
   }, [map]);
 
   const handleFocusArea = () => {
@@ -405,7 +409,7 @@ export default function MapWorkspace() {
   };
 
   return (
-    <div className="relative h-screen w-full overflow-hidden bg-[var(--background)]">
+    <div className="relative h-dvh w-full overflow-hidden bg-[var(--background)]">
       <main className="absolute inset-0">
         <MapView onReady={setReady} />
         {ready && (
@@ -433,6 +437,7 @@ export default function MapWorkspace() {
         disabled={!draw}
         onDrawArea={handleDrawArea}
         onCancelDraw={handleCancelDraw}
+        onFinishDraw={() => ready?.finishDrawing()}
         onClearArea={handleClearArea}
         onFocusArea={handleFocusArea}
         onStart={handleStart}
