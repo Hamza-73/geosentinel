@@ -5,6 +5,7 @@ import type { Polygon } from "geojson";
 import { type MapMouseEvent, Popup } from "maplibre-gl";
 import MapView, { type MapReady } from "@/components/map/page";
 import MapToolbar from "@/components/map/MapToolbar";
+import BrandPanel from "@/components/map/BrandPanel";
 // import MapReadout from "@/components/map/MapReadout";
 import DrawAreaLabel from "@/components/map/DrawAreaLabel";
 import { syncAreaOutline } from "@/components/map/areaOutline";
@@ -412,6 +413,7 @@ export default function MapWorkspace() {
     <div className="relative h-dvh w-full overflow-hidden bg-[var(--background)]">
       <main className="absolute inset-0">
         <MapView onReady={setReady} />
+        <BrandPanel />
         {ready && (
           <>
             <MapToolbar

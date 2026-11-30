@@ -69,58 +69,53 @@ export default function DrawHint({ map, draw, tool }: DrawHintProps) {
   const ai = tool === AREA_MODE;
 
   return (
-    <div
-      className={`pointer-events-none absolute right-3 top-3 z-10 w-72 rounded-lg border bg-white/95 p-3 text-sm text-zinc-900 shadow-lg backdrop-blur dark:bg-zinc-950/95 dark:text-zinc-100 ${
-        ai
-          ? "border-purple-300 dark:border-purple-900"
-          : "border-zinc-200 dark:border-zinc-800"
-      }`}
-    >
-      <p className="font-semibold">
-        {title}
+    <div className="ui-panel pointer-events-none absolute right-3 top-3 z-10 w-72 p-3 text-[11px] text-slate-200">
+      <div className="flex items-baseline justify-between gap-2 border-b border-[var(--ui-line)] pb-1.5">
+        <p className="text-[10px] uppercase tracking-[0.16em] text-slate-100">
+          {title}
+        </p>
         {ai && (
-          <span className="ml-2 rounded bg-purple-100 px-1.5 py-0.5 text-xs font-medium text-purple-700 dark:bg-purple-950 dark:text-purple-300">
-            AI
+          <span className="border border-[rgb(var(--ui-amber-rgb)/0.5)] px-1 py-px text-[8px] uppercase tracking-[0.14em] text-[var(--ui-amber)]">
+            Analyse
           </span>
         )}
-      </p>
+      </div>
 
-      <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+      <p className="mt-2 leading-relaxed text-[var(--ui-muted)]">
         {body}
         {multiVertex && (
           <>
             {" "}
-            <span className="font-medium text-zinc-900 dark:text-zinc-100">
-              Right-click
-            </span>{" "}
-            to finish.
+            <span className="text-slate-100">Right-click</span> to finish.
           </>
         )}
       </p>
 
       {multiVertex && (
         <p
-          className={`mt-2 font-medium tabular-nums ${
-            ready ? "text-green-600" : "text-amber-600"
+          className={`mt-1.5 text-[10px] uppercase tracking-[0.08em] tabular-nums ${
+            ready ? "text-[var(--ui-green)]" : "text-[var(--ui-amber)]"
           }`}
         >
           {placed} / {min} points placed
-          {ready && " · right-click to finish"}
+          {ready && " · ready"}
         </p>
       )}
 
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 rounded bg-zinc-100 px-2 py-1 font-mono text-xs dark:bg-zinc-900">
-        <dt className="text-zinc-500">Lng</dt>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 border border-[var(--ui-line)] bg-black/20 px-2 py-1 font-mono text-[10px]">
+        <dt className="text-[var(--ui-dim)]">Lng</dt>
         <dd className="text-right tabular-nums">
           {cursor ? cursor.lng.toFixed(6) : "—"}
         </dd>
-        <dt className="text-zinc-500">Lat</dt>
+        <dt className="text-[var(--ui-dim)]">Lat</dt>
         <dd className="text-right tabular-nums">
           {cursor ? cursor.lat.toFixed(6) : "—"}
         </dd>
       </dl>
 
-      <p className="mt-2 text-xs text-zinc-500">Press Esc to cancel.</p>
+      <p className="mt-2 text-[9px] uppercase tracking-[0.1em] text-[var(--ui-dim)]">
+        Esc to cancel
+      </p>
     </div>
   );
 }

@@ -55,7 +55,7 @@ export default function MapToolbar({
   const ready = placed >= MIN_POINTS.area;
 
   return (
-    <div className="ui-panel absolute left-3 top-3 z-10 flex flex-col py-1 md:left-5 md:top-[30%]">
+    <div className="ui-panel absolute left-3 top-[76px] z-10 flex flex-col py-1 md:left-5 md:top-[30%]">
       <Tool
         label={drawing ? "Cancel drawing" : hasArea ? "Redraw area" : "Draw area"}
         active={drawing}
@@ -71,12 +71,14 @@ export default function MapToolbar({
         <circle cx="12" cy="12" r="6.5" {...stroke} />
         <path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5" {...stroke} />
       </Tool>
-      <Tool label="Zoom out" onClick={() => map.zoomOut()}>
-        <path d="M5 12h14" {...stroke} />
-      </Tool>
+      <Divider />
       <Tool label="Zoom in" onClick={() => map.zoomIn()}>
         <path d="M12 5v14M5 12h14" {...stroke} />
       </Tool>
+      <Tool label="Zoom out" onClick={() => map.zoomOut()}>
+        <path d="M5 12h14" {...stroke} />
+      </Tool>
+      <Divider />
       <Tool
         label="North up"
         onClick={() => map.easeTo({ bearing: 0, pitch: 0, duration: 600 })}
@@ -90,12 +92,17 @@ export default function MapToolbar({
           <path d="M12 19l-2.6-7h5.2z" {...stroke} />
         </g>
       </Tool>
+      <Divider />
       <Tool label="Clear area" disabled={!hasArea || drawing} onClick={onClearArea}>
         <path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" {...stroke} />
         <path d="M10 11l4 5M14 11l-4 5" {...stroke} />
       </Tool>
     </div>
   );
+}
+
+function Divider() {
+  return <span className="mx-2.5 my-1 h-px bg-[var(--ui-line)]" aria-hidden />;
 }
 
 function Tool({
@@ -122,12 +129,18 @@ function Tool({
         aria-pressed={active}
         disabled={disabled}
         onClick={onClick}
-        className={`grid h-11 w-11 place-items-center transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
+        className={`relative grid h-11 w-11 place-items-center transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
           active
-            ? "text-[var(--ui-amber)]"
+            ? "bg-[rgb(var(--ui-amber-rgb)/0.09)] text-[var(--ui-amber)]"
             : "text-slate-200 hover:text-[var(--ui-amber)]"
         }`}
       >
+        {active && (
+          <span
+            className="absolute bottom-2 left-0 top-2 w-[2px] bg-[var(--ui-amber)]"
+            aria-hidden
+          />
+        )}
         <svg viewBox="0 0 24 24" className="h-[22px] w-[22px]" aria-hidden>
           {children}
         </svg>

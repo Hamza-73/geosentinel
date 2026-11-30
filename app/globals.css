@@ -1,20 +1,22 @@
 @import "tailwindcss";
 
 /* ── Theme ─────────────────────────────────────────────────────────────
-   Charcoal glass panels, monospace type, one amber accent. */
+   Charcoal panels, quiet sans UI, one amber accent. */
 :root {
-  --background: #0b0c0d;
-  --foreground: #e6e6e6;
+  --background: #08090a;
+  --foreground: #e8e8e6;
 
-  --ui-panel: rgb(28 29 31 / 0.9);
-  --ui-panel-solid: #1c1d1f;
-  --ui-line: rgb(255 255 255 / 0.12);
-  --ui-line-strong: rgb(255 255 255 / 0.24);
-  --ui-muted: #9a9a9a;
-  --ui-dim: #6b6b6b;
+  --ui-panel: rgb(19 20 21 / 0.92);
+  --ui-panel-solid: #141516;
+  --ui-raised: #1a1b1d;
+  --ui-line: rgb(255 255 255 / 0.1);
+  --ui-line-strong: rgb(255 255 255 / 0.22);
+  --ui-muted: #94958f;
+  --ui-dim: #65665f;
   --ui-amber: #e8a33d;
   --ui-amber-rgb: 232 163 61;
   --ui-green: #5fd38d;
+  --ui-rose: #f07178;
 
   color-scheme: dark;
 }
@@ -32,14 +34,29 @@ body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 
+::selection {
+  background: rgb(var(--ui-amber-rgb) / 0.32);
+  color: #fff;
+}
+
+:where(button, a, summary, [role="switch"]):focus-visible {
+  outline: 2px solid rgb(var(--ui-amber-rgb) / 0.6);
+  outline-offset: 2px;
+}
+
 /* Component classes live in the components layer so Tailwind utilities
    can still override them per element. */
 @layer components {
   .ui-panel {
-    background: var(--ui-panel);
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / 0.045), transparent 130px),
+      var(--ui-panel);
     border: 1px solid var(--ui-line);
-    backdrop-filter: blur(8px);
-    font-family: var(--font-geist-mono), monospace;
+    box-shadow:
+      0 24px 64px -28px rgb(0 0 0 / 0.9),
+      0 2px 10px rgb(0 0 0 / 0.35),
+      inset 0 1px 0 rgb(255 255 255 / 0.06);
+    backdrop-filter: blur(12px) saturate(1.08);
   }
 
   /* "//" separator. */
@@ -68,15 +85,17 @@ body {
   /* Outlined button; hover turns the edge and text amber. */
   .ui-btn {
     border: 1px solid var(--ui-line-strong);
+    border-radius: 3px;
     background: rgb(255 255 255 / 0.02);
     color: var(--foreground);
-    font-family: var(--font-geist-mono), monospace;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    font-family: inherit;
+    font-weight: 500;
+    letter-spacing: 0.005em;
     transition:
       border-color 150ms ease,
       background-color 150ms ease,
-      color 150ms ease;
+      color 150ms ease,
+      transform 120ms ease;
   }
   .ui-btn:hover:not(:disabled),
   .ui-btn:focus-visible {
@@ -85,80 +104,58 @@ body {
     color: var(--ui-amber);
     outline: none;
   }
+  .ui-btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
   .ui-btn:disabled {
     cursor: not-allowed;
     opacity: 0.4;
+  }
+
+  /* The one focal action: Run analysis. */
+  .ui-btn-primary {
+    border-color: var(--ui-amber);
+    background: var(--ui-amber);
+    color: #1a1409;
+    font-weight: 600;
+  }
+  .ui-btn-primary:hover:not(:disabled),
+  .ui-btn-primary:focus-visible {
+    border-color: #f3b458;
+    background: #f3b458;
+    color: #1a1409;
+  }
+
+  .ui-btn-danger:hover:not(:disabled),
+  .ui-btn-danger:focus-visible {
+    border-color: var(--ui-rose);
+    background: rgb(240 113 120 / 0.08);
+    color: var(--ui-rose);
   }
 
   /* Rounded limit chip: "< 1km²". Amber when the area is over the limit. */
   .ui-chip {
     border: 1px solid var(--ui-line-strong);
     border-radius: 999px;
-    padding: 1px 8px;
-    font-size: 11px;
-    color: #cfcfcf;
+    padding: 2px 8px;
+    font-size: 10px;
+    letter-spacing: 0;
+    color: var(--ui-muted);
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
   .ui-chip[data-warn="true"] {
     border-color: var(--ui-amber);
     color: var(--ui-amber);
   }
 
-  /* Toggle switch. */
-  .ui-toggle {
-    position: relative;
-    display: inline-flex;
-    height: 24px;
-    width: 46px;
-    flex-shrink: 0;
-    border-radius: 999px;
-    border: 1px solid var(--ui-line-strong);
-    background: rgb(255 255 255 / 0.06);
-    transition:
-      background-color 160ms ease,
-      border-color 160ms ease;
-  }
-  .ui-toggle > span {
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    display: grid;
-    place-items: center;
-    height: 18px;
-    width: 22px;
-    border-radius: 999px;
-    background: #8a8a8a;
-    color: #2a2a2a;
-    transition:
-      transform 180ms ease,
-      background-color 160ms ease;
-  }
-  .ui-toggle[aria-checked="true"] {
-    border-color: var(--ui-amber);
-    background: rgb(var(--ui-amber-rgb) / 0.25);
-  }
-  .ui-toggle[aria-checked="true"] > span {
-    transform: translateX(20px);
-    background: var(--ui-amber);
-    color: #1c1d1f;
-  }
-  .ui-toggle:hover:not(:disabled) {
-    border-color: rgb(var(--ui-amber-rgb) / 0.7);
-  }
-  .ui-toggle:disabled {
-    cursor: not-allowed;
-    opacity: 0.55;
-  }
-
   /* Amber tooltip / tag, as on the map toolbar. */
   .ui-tip {
-    background: rgb(74 52 22 / 0.92);
+    background: rgb(24 22 18 / 0.96);
     border: 1px solid rgb(var(--ui-amber-rgb) / 0.35);
     color: var(--ui-amber);
-    font-family: var(--font-geist-mono), monospace;
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-size: 11px;
+    letter-spacing: 0.01em;
   }
   .ui-tip-hover {
     pointer-events: none;
@@ -182,6 +179,121 @@ body {
 
   .ui-enter {
     animation: ui-enter 220ms ease-out both;
+  }
+
+  /* ── Console primitives ─────────────────────────────────────────────── */
+
+  /* A finished or running analysis. */
+  .ui-card {
+    border: 1px solid var(--ui-line);
+    border-radius: 3px;
+    background: rgb(255 255 255 / 0.018);
+    transition:
+      border-color 160ms ease,
+      background-color 160ms ease;
+  }
+  .ui-card:hover {
+    border-color: var(--ui-line-strong);
+    background: rgb(255 255 255 / 0.026);
+  }
+
+  /* Small square icon button. */
+  .ui-icon-btn {
+    display: inline-grid;
+    width: 28px;
+    height: 28px;
+    border-radius: 3px;
+    place-items: center;
+    border: 1px solid transparent;
+    color: var(--ui-muted);
+    transition:
+      color 130ms ease,
+      border-color 130ms ease,
+      background-color 130ms ease;
+  }
+  .ui-icon-btn:hover,
+  .ui-icon-btn:focus-visible {
+    border-color: var(--ui-line);
+    background: rgb(var(--ui-amber-rgb) / 0.07);
+    color: var(--ui-amber);
+    outline: none;
+  }
+  .ui-icon-btn[data-on="true"] {
+    color: var(--ui-amber);
+  }
+  .ui-icon-btn.ui-icon-danger:hover,
+  .ui-icon-btn.ui-icon-danger:focus-visible {
+    border-color: rgb(240 113 120 / 0.5);
+    background: rgb(240 113 120 / 0.08);
+    color: var(--ui-rose);
+  }
+
+  /* Analysis selector tile. */
+  .ui-tile {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--ui-line);
+    border-radius: 3px;
+    background: rgb(255 255 255 / 0.012);
+    text-align: left;
+    transition:
+      border-color 150ms ease,
+      background-color 150ms ease;
+  }
+  .ui-tile:hover:not(:disabled) {
+    border-color: var(--ui-line-strong);
+    background: rgb(255 255 255 / 0.03);
+  }
+  .ui-tile[data-on="true"] {
+    border-color: rgb(var(--ui-amber-rgb) / 0.62);
+    background: rgb(var(--ui-amber-rgb) / 0.06);
+  }
+  .ui-tile[data-on="true"]:hover:not(:disabled) {
+    background: rgb(var(--ui-amber-rgb) / 0.09);
+  }
+  .ui-tile:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  .ui-tile[data-running="true"]:disabled {
+    cursor: default;
+    opacity: 1;
+  }
+  .ui-radio {
+    display: grid;
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    place-items: center;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: 999px;
+    transition: border-color 150ms ease;
+  }
+  .ui-radio::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--ui-amber);
+    transform: scale(0);
+    transition: transform 140ms ease;
+  }
+  .ui-tile[data-on="true"] .ui-radio {
+    border-color: var(--ui-amber);
+  }
+  .ui-tile[data-on="true"] .ui-radio::after {
+    transform: scale(1);
+  }
+
+  /* Thin progress track. */
+  .ui-track {
+    height: 3px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.08);
   }
 } /* @layer components */
 
@@ -218,12 +330,12 @@ body {
   background: var(--ui-panel-solid) !important;
   color: var(--foreground) !important;
   border: 1px solid var(--ui-line-strong);
+  border-left: 2px solid var(--ui-amber);
   border-radius: 0 !important;
   padding: 5px 9px !important;
-  font-family: var(--font-geist-mono), monospace;
+  font-family: inherit;
   font-size: 12px;
-  text-transform: uppercase;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.5) !important;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.6) !important;
 }
 .maplibregl-popup-tip {
   display: none;

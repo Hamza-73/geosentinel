@@ -17,7 +17,7 @@ import JobRow from "./JobCard";
 /** Width of the right column on desktop (panel + margins), for map padding. */
 export const SIDEBAR_WIDTH = 376;
 /** On phones the panel is a bottom sheet: collapsed and expanded heights. */
-export const SHEET_PEEK = "max-md:h-[258px]";
+export const SHEET_PEEK = "max-md:h-[276px]";
 const SHEET_OPEN = "max-md:h-[78dvh]";
 
 type SidebarProps = {
@@ -43,9 +43,9 @@ type SidebarProps = {
   onToggleResult: (id: string) => void;
 };
 
-const ANALYSES: { kind: AnalysisKind; title: string }[] = [
-  { kind: "detect", title: "Object detection" },
-  { kind: "segment", title: "Segmentation" },
+const ANALYSES: { kind: AnalysisKind; title: string; hint: string }[] = [
+  { kind: "detect", title: "Object detection", hint: "Boxes and labels" },
+  { kind: "segment", title: "Segmentation", hint: "Exact outlines" },
 ];
 
 /** "< 1km²" / "< 50,000m²" */
@@ -112,9 +112,14 @@ export default function Sidebar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newest]);
 
+  const totalObjects = jobs.reduce(
+    (sum, job) => sum + Object.values(job.stats ?? {}).reduce((a, n) => a + n, 0),
+    0,
+  );
+
   return (
     <aside
-      className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col font-mono max-md:transition-[height] max-md:duration-300 md:inset-x-auto md:inset-y-0 md:right-0 md:w-[376px] ${
+      className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col max-md:transition-[height] max-md:duration-300 md:inset-x-auto md:inset-y-0 md:right-0 md:w-[376px] ${
         expanded ? SHEET_OPEN : SHEET_PEEK
       }`}
     >
@@ -129,190 +134,213 @@ export default function Sidebar({
         >
           <span className="h-1 w-10 rounded-full bg-white/25" />
         </button>
-        <header className="px-5 pb-3 pt-2 md:pb-4 md:pt-5">
-          <div className="flex items-start justify-between gap-2">
-            <h1 className="text-[22px] font-light leading-none tracking-[0.02em] text-slate-50 md:text-[30px] tracking-wide">
-              GEOSENTINEL
-            </h1>
-            <span className="whitespace-nowrap pt-0.5 text-[10px] text-[var(--ui-muted)]">
-              STATUS <span className="ui-sep">{"//"}</span>{" "}
-              {disabled ? (
-                <span className="text-[var(--ui-amber)]">LOADING</span>
-              ) : (
-                <span className="text-[var(--ui-green)]">READY</span>
-              )}
-            </span>
-          </div>
-          <p className="mt-3 whitespace-nowrap text-[10px] uppercase tracking-[0.02em] text-[var(--ui-muted)] max-md:hidden">
-            Find and outline objects in satellite imagery
-          </p>
-        </header>
 
-        <div className="ui-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-4">
+        <div className="ui-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-5 pt-5 md:pt-6">
           {/* Area of interest */}
-          <section className="ui-corners px-4 pb-4 pt-5">
-            <Heading>Area of interest</Heading>
-            {drawing ? (
-              <DrawingState onCancel={onCancelDraw} onFinish={onFinishDraw} />
-            ) : area && areaM2 !== null ? (
-              <AreaState
-                area={area}
-                areaM2={areaM2}
-                onFocus={onFocusArea}
-                onRedraw={onDrawArea}
-                onClear={onClearArea}
-              />
-            ) : (
-              <EmptyState disabled={disabled} onDraw={onDrawArea} />
-            )}
+          <section>
+            <SectionHead title="Area of interest" />
+            <div className="mt-3.5">
+              {drawing ? (
+                <DrawingState onCancel={onCancelDraw} onFinish={onFinishDraw} />
+              ) : area && areaM2 !== null ? (
+                <AreaState
+                  area={area}
+                  areaM2={areaM2}
+                  onFocus={onFocusArea}
+                  onRedraw={onDrawArea}
+                  onClear={onClearArea}
+                />
+              ) : (
+                <EmptyState disabled={disabled} onDraw={onDrawArea} />
+              )}
+            </div>
           </section>
 
           {/* Analysis */}
-          <section className="ui-corners px-4 pb-4 pt-5">
-            <Heading>Analysis</Heading>
-            <div className="mt-4 grid grid-cols-2">
-              {ANALYSES.map((a, i) => {
+          <section className="pt-7">
+            <SectionHead title="Analysis" />
+
+            <div
+              className="mt-3.5 flex flex-col gap-2"
+              role="radiogroup"
+              aria-label="Analysis type"
+            >
+              {ANALYSES.map((a) => {
                 const limit = MAX_AREA_M2[a.kind];
                 const over = areaM2 !== null && areaM2 > limit;
+                const isRunning = running?.kind === a.kind;
+                const on = chosen === a.kind || isRunning;
                 return (
-                  <div
+                  <button
                     key={a.kind}
-                    className={`flex flex-col gap-3 ${
-                      i === 0 ? "pr-3" : "border-l border-[var(--ui-line-strong)] pl-3"
-                    }`}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    data-on={on}
+                    data-running={isRunning}
+                    disabled={!canRun(a.kind)}
+                    onClick={() => {
+                      if (!isRunning) toggle(a.kind);
+                    }}
+                    className="ui-tile"
                   >
-                    <p className="whitespace-nowrap text-[13px] uppercase leading-tight text-slate-100">
-                      {a.title}
-                    </p>
-                    <div className="flex items-center justify-between gap-2">
-                      <Toggle
-                        label={a.title}
-                        on={chosen === a.kind || running?.kind === a.kind}
-                        disabled={!canRun(a.kind)}
-                        onChange={() => toggle(a.kind)}
-                      />
-                      <span className="ui-chip" data-warn={over}>
-                        {limitText(limit)}
+                    <span className="ui-radio" aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] font-medium text-slate-100">
+                        {a.title}
                       </span>
-                    </div>
-                  </div>
+                      <span className="mt-0.5 block truncate text-[10.5px] text-[var(--ui-muted)]">
+                        {a.hint}
+                      </span>
+                    </span>
+                    <span className="ui-chip shrink-0" data-warn={over}>
+                      {limitText(limit)}
+                    </span>
+                  </button>
                 );
               })}
             </div>
+
             {running ? (
-              <div className="ui-enter mt-4 flex flex-col gap-2">
-                <p className="text-[12px] uppercase text-[var(--ui-amber)]">
-                  Analysis in progress
-                  {running.status === "running" && ` ${Math.round(running.progress * 100)}%`}
-                  <span className="text-[var(--ui-muted)] normal-case">
-                    {" "}
-                    · one at a time
+              <div className="ui-enter mt-3.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="truncate text-[12px] text-slate-300">
+                    {ANALYSES.find((a) => a.kind === running.kind)?.title ?? running.kind}
                   </span>
-                </p>
+                  <span className="shrink-0 text-[11px] tabular-nums text-[var(--ui-amber)]">
+                    {running.status === "running"
+                      ? `${Math.round(running.progress * 100)}%`
+                      : "Queued"}
+                  </span>
+                </div>
+                <div className="ui-track mt-2">
+                  <div
+                    className={`h-full ${
+                      running.status === "running"
+                        ? "ui-progress-run bg-[var(--ui-amber)]"
+                        : "ui-progress-run w-full bg-white/20"
+                    }`}
+                    style={
+                      running.status === "running"
+                        ? { width: `${Math.max(Math.round(running.progress * 100), 2)}%` }
+                        : undefined
+                    }
+                  />
+                </div>
+                {running.message && (
+                  <p className="mt-2 truncate text-[11px] text-[var(--ui-muted)]">
+                    {running.message}
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={() => onCancelJob(running.id)}
-                  className="ui-btn w-full py-2 text-[15px] hover:!border-rose-400 hover:!bg-rose-400/10 hover:!text-rose-300"
+                  className="ui-btn ui-btn-danger mt-3 w-full py-2 text-[12px]"
                 >
                   Cancel analysis
                 </button>
               </div>
-            ) : (
-              chosen &&
-              (live ? (
+            ) : chosen ? (
+              live ? (
                 <button
                   type="button"
                   onClick={run}
-                  className="ui-btn ui-enter mt-4 w-full py-2 text-[15px]"
+                  className="ui-btn ui-btn-primary ui-enter mt-3.5 w-full py-2.5 text-[12.5px]"
                 >
                   Run analysis
                 </button>
               ) : (
                 // Disabled until the AI worker is deployed. The wrapper takes
                 // the hover, since disabled buttons don't get mouse events.
-                <div className="group ui-enter relative mt-4" title="Live analysis will be available soon">
+                <div
+                  className="group relative mt-3.5"
+                  title="Live analysis will be available soon."
+                >
                   <button
                     type="button"
                     disabled
                     aria-describedby="run-soon"
-                    className="ui-btn pointer-events-none w-full py-2 text-[15px]"
+                    className="ui-btn pointer-events-none w-full py-2.5 text-[12.5px]"
                   >
                     Run analysis
                   </button>
                   <span
                     id="run-soon"
                     role="tooltip"
-                    className="ui-tip ui-tip-hover absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap px-2 py-[3px]"
+                    className="ui-tip ui-tip-hover absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap px-2 py-1"
                   >
-                    Live analysis will be available soon
+                    Live analysis will be available soon.
                   </span>
                   {/* Touch screens have no hover: say it in plain text. */}
-                  <p className="mt-2 text-center text-[11px] uppercase text-[var(--ui-amber)] md:hidden">
-                    Live analysis will be available soon
+                  <p className="mt-2 text-center text-[11px] text-[var(--ui-amber)] md:hidden">
+                    Live analysis will be available soon.
                   </p>
                 </div>
-              ))
+              )
+            ) : (
+              <p className="mt-2.5 text-[11px] text-[var(--ui-muted)]">
+                {areaM2 === null
+                  ? "Draw an area to enable analyses."
+                  : "Select an analysis to run."}
+              </p>
             )}
           </section>
 
           {/* Results */}
-          <section ref={jobsRef} className="scroll-mt-3 px-4 pt-3">
-            <Heading>Results</Heading>
-            <p className="mt-2 text-[12px] uppercase tracking-[0.04em] text-[var(--ui-muted)]">
-              {live ? "Each analysis you run appears here." : "Sample results \u00b7 live analysis coming soon."}
+          <section ref={jobsRef} className="scroll-mt-3 pt-7">
+            <SectionHead title="Results" />
+            <p className="mt-2 text-[11.5px] leading-relaxed text-[var(--ui-muted)]">
+              {live
+                ? jobs.length
+                  ? `${jobs.length} run${jobs.length === 1 ? "" : "s"} · ${totalObjects} object${
+                      totalObjects === 1 ? "" : "s"
+                    }`
+                  : "No runs yet."
+                : "Sample results · live analysis off."}
             </p>
-            <div className="mt-4 border border-dashed border-[var(--ui-line-strong)] px-4 py-3.5">
-              {jobs.length === 0 ? (
-                <ul className="flex flex-col gap-2.5 text-[15px] uppercase text-slate-100">
-                  <li>
-                    <span className="text-[var(--ui-muted)]">01</span>{" "}
-                    <span className="ui-sep">{"//"}</span> Draw an area
-                  </li>
-                  <li>
-                    <span className="text-[var(--ui-muted)]">02</span>{" "}
-                    <span className="ui-sep">{"//"}</span> Choose an analysis
-                  </li>
-                </ul>
-              ) : (
-                <ul className="flex flex-col divide-y divide-dashed divide-[var(--ui-line)]">
-                  {jobs.map((job, i) => (
-                    <JobRow
-                      key={job.id}
-                      job={job}
-                      number={jobs.length - i}
-                      onFocus={() => onFocusJob(job.id)}
-                      onDownload={(f) => onDownloadJob(job.id, f)}
-                      onRemove={() => onRemoveJob(job.id)}
-                      visible={!hiddenResults.has(job.id)}
-                      onToggleVisible={() => onToggleResult(job.id)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </div>
+
+            {jobs.length === 0 ? (
+              <EmptyResults disabled={disabled} onDraw={onDrawArea} />
+            ) : (
+              <ul className="mt-3 flex flex-col gap-2.5">
+                {jobs.map((job) => (
+                  <JobRow
+                    key={job.id}
+                    job={job}
+                    onFocus={() => onFocusJob(job.id)}
+                    onDownload={(f) => onDownloadJob(job.id, f)}
+                    onRemove={() => onRemoveJob(job.id)}
+                    visible={!hiddenResults.has(job.id)}
+                    onToggleVisible={() => onToggleResult(job.id)}
+                  />
+                ))}
+              </ul>
+            )}
           </section>
         </div>
-      </div>
 
-      <footer className="pointer-events-auto mt-2 flex items-center justify-between bg-[var(--ui-panel-solid)] px-5 py-2 text-[13px] text-slate-200 max-md:hidden">
-        <span>
-          STATUS <span className="ui-sep">{"//"}</span> {disabled ? "LOADING" : "READY"}
-        </span>
-        <span className="text-[var(--ui-muted)]">© MapTiler © OSM</span>
-      </footer>
+        <footer className="pointer-events-auto mt-2 flex items-center justify-between bg-[var(--ui-panel-solid)] px-5 py-3 text-[10px] text-[var(--ui-dim)] max-md:hidden">
+          <span>MapTiler / OSM</span>
+          <span>Satellite v2</span>
+        </footer>
+      </div>
     </aside>
   );
 }
 
 // ── Pieces ──────────────────────────────────────────────────────────────
 
-function Heading({ children }: { children: React.ReactNode }) {
-  return <h2 className="text-[16px] uppercase tracking-[0.02em] text-slate-100">{children}</h2>;
+function SectionHead({ title }: { title: string }) {
+  return (
+    <h2 className="border-b border-[var(--ui-line)] pb-2 text-[13px] font-medium tracking-[-0.01em] text-slate-200">
+      {title}
+    </h2>
+  );
 }
 
 function Crosshair({ className = "" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 40 40" className={`h-10 w-10 shrink-0 ${className}`} aria-hidden>
+    <svg viewBox="0 0 40 40" className={`shrink-0 ${className}`} aria-hidden>
       <circle
         cx="20"
         cy="20"
@@ -331,20 +359,20 @@ function Crosshair({ className = "" }: { className?: string }) {
 function EmptyState({ disabled, onDraw }: { disabled: boolean; onDraw: () => void }) {
   return (
     <>
-      <div className="mt-4 flex items-center gap-4 pl-1">
-        <Crosshair className="text-[var(--ui-muted)]" />
-        <div>
-          <p className="text-[18px] font-light uppercase text-slate-300">
-            No area selected <span className="text-[var(--ui-muted)]">{"//"}</span>
+      <div className="flex items-start gap-3">
+        <Crosshair className="mt-0.5 h-8 w-8 text-[var(--ui-dim)]" />
+        <div className="min-w-0">
+          <p className="text-[13.5px] font-medium text-slate-200">No area selected</p>
+          <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--ui-muted)]">
+            Outline a region on the map to begin.
           </p>
-          <p className="text-[12px] text-[var(--ui-muted)]">Outline area to begin analysis</p>
         </div>
       </div>
       <button
         type="button"
         disabled={disabled}
         onClick={onDraw}
-        className="ui-btn mt-5 w-full py-2 text-[15px]"
+        className="ui-btn mt-3.5 w-full py-2 text-[12px]"
       >
         Draw area
       </button>
@@ -355,24 +383,28 @@ function EmptyState({ disabled, onDraw }: { disabled: boolean; onDraw: () => voi
 function DrawingState({ onCancel, onFinish }: { onCancel: () => void; onFinish: () => void }) {
   return (
     <>
-      <div className="mt-4 flex items-center gap-4 pl-1">
-        <Crosshair className="text-[var(--ui-amber)]" />
-        <div>
-          <p className="text-[18px] font-light uppercase text-[var(--ui-amber)]">
-            Drawing area <span className="opacity-60">{"//"}</span>
-          </p>
-          <p className="text-[12px] text-[var(--ui-muted)]">
-            <span className="md:hidden">Tap to add points (3 or more), then Finish</span>
-            <span className="max-md:hidden">Click to add points · right-click to finish</span>
+      <div className="flex items-start gap-3">
+        <Crosshair className="mt-0.5 h-8 w-8 text-[var(--ui-amber)]" />
+        <div className="min-w-0">
+          <p className="text-[13.5px] font-medium text-[var(--ui-amber)]">Drawing area</p>
+          <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--ui-muted)]">
+            <span className="md:hidden">Tap to add points (3 or more), then Finish.</span>
+            <span className="max-md:hidden">
+              Click to add points · right-click to finish.
+            </span>
           </p>
         </div>
       </div>
-      <div className="mt-5 grid grid-cols-2 gap-1.5">
-        <button type="button" onClick={onFinish} className="ui-btn py-2 text-[15px]">
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={onFinish}
+          className="ui-btn ui-btn-primary py-2 text-[12px]"
+        >
           Finish
         </button>
-        <button type="button" onClick={onCancel} className="ui-btn py-2 text-[15px]">
-          Cancel <span className="text-[var(--ui-muted)] max-md:hidden">(Esc)</span>
+        <button type="button" onClick={onCancel} className="ui-btn py-2 text-[12px]">
+          Cancel
         </button>
       </div>
     </>
@@ -397,25 +429,26 @@ function AreaState({
 
   return (
     <div className="ui-enter">
-      <div className="mt-4 flex items-center gap-4 pl-1">
-        <Crosshair className="text-[var(--ui-amber)]" />
+      <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[22px] font-light leading-tight text-slate-50">
+          <p className="text-[26px] font-medium leading-none tracking-[-0.02em] tabular-nums text-slate-50">
             {formatAreaShort(areaM2)}
           </p>
-          <p className="truncate text-[12px] text-[var(--ui-muted)]">
-            {vertices} pts <span className="ui-sep">{"//"}</span> {lat.toFixed(5)}, {lng.toFixed(5)}
+          <p className="mt-1 truncate text-[11px] tabular-nums text-[var(--ui-muted)]">
+            {vertices} points <span className="text-[var(--ui-dim)]">·</span>{" "}
+            {lat.toFixed(5)}, {lng.toFixed(5)}
           </p>
         </div>
+        <Crosshair className="mb-0.5 h-7 w-7 text-[var(--ui-amber)]" />
       </div>
-      <div className="mt-5 grid grid-cols-3 gap-1.5 text-[13px]">
-        <button type="button" onClick={onFocus} className="ui-btn py-1.5">
+      <div className="mt-3.5 grid grid-cols-3 gap-2">
+        <button type="button" onClick={onFocus} className="ui-btn py-2 text-[11.5px]">
           Locate
         </button>
-        <button type="button" onClick={onRedraw} className="ui-btn py-1.5">
+        <button type="button" onClick={onRedraw} className="ui-btn py-2 text-[11.5px]">
           Redraw
         </button>
-        <button type="button" onClick={onClear} className="ui-btn py-1.5">
+        <button type="button" onClick={onClear} className="ui-btn py-2 text-[11.5px]">
           Clear
         </button>
       </div>
@@ -423,40 +456,46 @@ function AreaState({
   );
 }
 
-function Toggle({
-  label,
-  on,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  on: boolean;
-  disabled: boolean;
-  onChange: () => void;
-}) {
+function EmptyResults({ disabled, onDraw }: { disabled: boolean; onDraw: () => void }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      disabled={disabled}
-      onClick={onChange}
-      className="ui-toggle"
-    >
-      <span>
-        {disabled && (
-          <svg viewBox="0 0 24 24" className="h-3 w-3" aria-hidden>
-            <path
-              d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM4 4l16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-          </svg>
-        )}
-      </span>
-    </button>
+    <div className="mt-3 rounded-[3px] border border-dashed border-[var(--ui-line-strong)] px-4 py-4">
+      <div className="flex items-start gap-3">
+        <svg
+          viewBox="0 0 32 32"
+          className="mt-0.5 h-7 w-7 shrink-0 text-[var(--ui-dim)]"
+          aria-hidden
+        >
+          <path
+            d="M4 9V4h5M23 4h5v5M28 23v5h-5M9 28H4v-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+          <path
+            d="M16 9v14M9 16h14"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+          />
+        </svg>
+        <div className="min-w-0">
+          <p className="text-[12.5px] font-medium text-slate-200">No results yet</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-[var(--ui-muted)]">
+            Run an analysis on a drawn area. Results show up here with their objects,
+            exports and map layer.
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onDraw}
+        className="ui-btn mt-3 w-full py-2 text-[11.5px]"
+      >
+        Draw an area
+      </button>
+    </div>
   );
 }
