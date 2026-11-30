@@ -28,6 +28,9 @@ type JobRowProps = {
   onFocus: () => void;
   onDownload: (format: ExportFormat) => void;
   onRemove: () => void;
+  /** Whether the result is shown on the map. */
+  visible: boolean;
+  onToggleVisible: () => void;
 };
 
 /** One analysis as a log line: "01 // OBJECT DETECTION   WORKING 42%". */
@@ -37,6 +40,8 @@ export default function JobRow({
   onFocus,
   onDownload,
   onRemove,
+  visible,
+  onToggleVisible,
 }: JobRowProps) {
   const status = STATUS[job.status];
   const active = isActiveStatus(job.status);
@@ -99,6 +104,22 @@ export default function JobRow({
               </span>
             ))}
           </p>
+        )}
+
+        {/* Show / hide on the map */}
+        {job.status === "done" && job.result && (
+          <label className="flex w-fit cursor-pointer items-center gap-2.5 text-[11px] uppercase text-slate-300">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={visible}
+              onClick={onToggleVisible}
+              className="ui-toggle origin-left scale-[0.8]"
+            >
+              <span />
+            </button>
+            <span className="-ml-2">{visible ? "Shown on map" : "Hidden"}</span>
+          </label>
         )}
 
         {job.status === "error" && job.error && (

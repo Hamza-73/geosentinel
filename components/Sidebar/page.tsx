@@ -32,6 +32,9 @@ type SidebarProps = {
   onCancelJob: (id: string) => void;
   onDownloadJob: (id: string, format: ExportFormat) => void;
   onRemoveJob: (id: string) => void;
+  /** Jobs whose results are hidden on the map. */
+  hiddenResults: Set<string>;
+  onToggleResult: (id: string) => void;
 };
 
 const ANALYSES: { kind: AnalysisKind; title: string }[] = [
@@ -56,6 +59,8 @@ export default function Sidebar({
   onCancelJob,
   onDownloadJob,
   onRemoveJob,
+  hiddenResults,
+  onToggleResult,
 }: SidebarProps) {
   const areaM2 = area ? polygonArea(area.geometry) : null;
   const [selected, setSelected] = useState<AnalysisKind | null>(null);
@@ -219,6 +224,8 @@ export default function Sidebar({
                       onFocus={() => onFocusJob(job.id)}
                       onDownload={(f) => onDownloadJob(job.id, f)}
                       onRemove={() => onRemoveJob(job.id)}
+                      visible={!hiddenResults.has(job.id)}
+                      onToggleVisible={() => onToggleResult(job.id)}
                     />
                   ))}
                 </ul>

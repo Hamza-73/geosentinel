@@ -14,6 +14,7 @@ import {
   prettyLabel,
   removeJobResult,
   hasJobResult,
+  setJobResultVisible,
 } from "@/components/map/resultLayers";
 import {
   type ExportFormat,
@@ -268,7 +269,18 @@ export default function MapWorkspace() {
     };
   }, [activeIds]);
 
-  // Draw finished results on the map; remove layers of removed jobs.
+  /** Jobs whose results the user has hidden on the map. */
+  const [hiddenResults, setHiddenResults] = useState<Set<string>>(new Set());
+  const handleToggleResult = (id: string) =>
+    setHiddenResults((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  // Draw finished results on the map (shown or hidden); remove layers of
+  // removed jobs.
   const drawnResults = useRef(new Set<string>());
   useEffect(() => {
     if (!map) return;
@@ -277,13 +289,14 @@ export default function MapWorkspace() {
       if (job.status === "done" && job.result) {
         wanted.add(job.id);
         addJobResult(map, job.id, job.kind, job.result);
+        setJobResultVisible(map, job.id, !hiddenResults.has(job.id));
       }
     }
     for (const id of drawnResults.current) {
       if (!wanted.has(id)) removeJobResult(map, id);
     }
     drawnResults.current = wanted;
-  }, [map, jobs]);
+  }, [map, jobs, hiddenResults]);
 
   // Once a job succeeds, remove the area it was drawn from (its results
   // replace it). Only that exact feature: a newer area drawn meanwhile stays.
@@ -357,9 +370,15 @@ export default function MapWorkspace() {
     if (format === "geojson") exportGeoJSON(job);
     else if (format === "csv") exportCSV(job);
     else if (map) {
-      // Results must be on the map for the snapshot.
+      // Results must be on the map (and visible) for the snapshot.
       if (!hasJobResult(map, job.id)) addJobResult(map, job.id, job.kind, job.result);
-      await exportPNG(map, job);
+      const hidden = hiddenResults.has(job.id);
+      if (hidden) setJobResultVisible(map, job.id, true);
+      try {
+        await exportPNG(map, job);
+      } finally {
+        if (hidden) setJobResultVisible(map, job.id, false);
+      }
     }
   };
 
@@ -407,6 +426,8 @@ export default function MapWorkspace() {
         onCancelJob={handleCancelJob}
         onDownloadJob={handleDownloadJob}
         onRemoveJob={handleRemoveJob}
+        hiddenResults={hiddenResults}
+        onToggleResult={handleToggleResult}
       />
       {MAPTILER_KEY && (
         <BootScreen

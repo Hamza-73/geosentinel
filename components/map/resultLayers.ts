@@ -77,3 +77,10 @@ export function removeJobResult(map: Map, jobId: string) {
   }
   if (map.getSource(sourceId(jobId))) map.removeSource(sourceId(jobId));
 }
+
+/** Show or hide a job's result layers without removing them. */
+export function setJobResultVisible(map: Map, jobId: string, visible: boolean) {
+  for (const id of [fillLayerId(jobId), lineLayerId(jobId), labelLayerId(jobId)]) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
+  }
+}
