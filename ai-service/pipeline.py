@@ -41,6 +41,8 @@ MIN_AREA_PX = 40
 # Breathing room around detector boxes for SAM prompts; SAM outlines are
 # also cut back to this padded box so they can't bleed into neighbours.
 BOX_PAD_PX = 6
+# Segmentation: drop separate regions smaller than this share of the largest.
+SEGMENT_MIN_PART = 0.05
 
 
 @dataclass
@@ -161,7 +163,15 @@ def _segment_area(
     # SAM can spill slightly past its prompt; keep it within the (padded) box.
     padded = shapely_box(x0 - BOX_PAD_PX, y0 - BOX_PAD_PX, x1 + BOX_PAD_PX, y1 + BOX_PAD_PX)
     outline = _polygonal(outline.intersection(padded))
-    return [("object", 1.0, outline)] if outline is not None else []
+    if outline is None:
+        return []
+    # One SAM mask can cover several objects (e.g. two planes); like the old
+    # ai-segmenter, each separate region becomes its own feature. Specks much
+    # smaller than the main region are noise.
+    parts = list(outline.geoms) if isinstance(outline, MultiPolygon) else [outline]
+    largest = max(p.area for p in parts)
+    min_area = max(MIN_AREA_PX, SEGMENT_MIN_PART * largest)
+    return [("object", 1.0, p) for p in parts if p.area >= min_area]
 
 
 def _finish(
