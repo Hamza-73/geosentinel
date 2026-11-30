@@ -4,7 +4,7 @@
 
 Draw an area on the map, choose an analysis, and GeoSentinel downloads the imagery, runs the AI model in a background worker and draws the results back on the map.
 
-![GeoSentinel demo: detecting parked planes, then tracing two of them with segmentation](docs/demo.gif)
+![GeoSentinel demo: object detection around a football field in Washington DC, then segmentation of a plane at Reagan National Airport](docs/demo.gif)
 
 ## Features
 
